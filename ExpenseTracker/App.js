@@ -145,6 +145,7 @@ function ExpenseTrackerContent() {
         <WelcomeScreen onNavigateToExpenses={() => setCurrentScreen('expenses')} />
       ) : currentScreen === 'form' ? (
         <ExpenseFormScreen
+          key={editingExpense?.id ?? 'new'}
           initialExpense={editingExpense}
           onNavigateToExpenses={() => {
             setEditingExpense(null);

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -48,25 +48,6 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
   );
   const [notes, setNotes] = useState(initialExpense?.notes || '');
   const [categoryMenuVisible, setCategoryMenuVisible] = useState(false);
-
-  useEffect(() => {
-    if (initialExpense) {
-      setNombre(initialExpense.title || initialExpense.description || '');
-      setMonto(
-        initialExpense.amount !== undefined && initialExpense.amount !== null
-          ? String(initialExpense.amount)
-          : ''
-      );
-      setCategoria(initialExpense.category ? getCategory(initialExpense.category) : null);
-      setNotes(initialExpense.notes || '');
-    } else {
-      setNombre('');
-      setMonto('');
-      setCategoria(null);
-      setNotes('');
-    }
-    clearReceipt();
-  }, [initialExpense, clearReceipt]);
 
   const parsedAmount = Number(monto.replace(',', '.'));
   const isValid = nombre.trim().length > 0 && Number.isFinite(parsedAmount) && parsedAmount > 0 && categoria !== null;
