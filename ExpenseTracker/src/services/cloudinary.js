@@ -1,7 +1,17 @@
+import { fetch as expoFetch } from 'expo/fetch';
+import { File as ExpoFile } from 'expo-file-system';
+
 const CLOUD_NAME = process.env.EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME;
 const UPLOAD_PRESET = process.env.EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
 
 export const isCloudinaryConfigured = Boolean(CLOUD_NAME && UPLOAD_PRESET);
+
+/** Agrega una transformación de tamaño a una URL de entrega de Cloudinary. */
+export function getReceiptThumbnail(url, width = 200) {
+  if (typeof url !== 'string' || !url) return url;
+  const safeWidth = Math.max(1, Math.round(Number(width) || 200));
+  return url.replace('/upload/', `/upload/w_${safeWidth},q_auto/`);
+}
 
 /**
  * Sube una imagen de comprobante a Cloudinary usando el Upload Preset unsigned.
@@ -28,11 +38,12 @@ export async function uploadReceipt(file) {
     throw new Error('No se proporcionó una imagen válida para subir.');
   }
 
+  const uploadFile = new ExpoFile(filePayload.uri);
   const formData = new FormData();
-  formData.append('file', filePayload);
+  formData.append('file', uploadFile, filePayload.name);
   formData.append('upload_preset', UPLOAD_PRESET);
 
-  const response = await fetch(
+  const response = await expoFetch(
     `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`,
     {
       method: 'POST',

@@ -5,6 +5,7 @@ import {
   Alert,
   BackHandler,
   FlatList,
+  Image,
   Platform,
   SafeAreaView,
   StatusBar as RNStatusBar,
@@ -22,6 +23,7 @@ import SettingsScreen from './src/Screens/SettingsScreen';
 import { getCategory } from './src/data/categories';
 import { ExpensesProvider, useExpenses } from './src/context/ExpensesContext';
 import { SettingsProvider, useSettings } from './src/context/SettingsContext';
+import { getReceiptThumbnail } from './src/services/cloudinary';
 
 function formatAmount(amount) {
   return `$${Number(amount).toLocaleString('es-AR')}`;
@@ -89,6 +91,17 @@ function ExpenseTrackerContent() {
           accessibilityLabel={`Ver detalle de ${itemTitle}`}
         >
           <Text style={styles.description}>{itemTitle}</Text>
+          {item.receiptUrl && (
+            <View style={styles.receiptIndicator}>
+              <Image
+                source={{ uri: getReceiptThumbnail(item.receiptUrl, 200) }}
+                style={styles.receiptThumbnail}
+                resizeMode="cover"
+                accessibilityLabel={`Miniatura del comprobante de ${itemTitle}`}
+              />
+              <Text style={styles.receiptIndicatorText}>Comprobante adjunto</Text>
+            </View>
+          )}
           <View style={styles.categoryLabel}>
             <Ionicons name={categoryInfo.icon} size={15} color={categoryInfo.color} />
             <Text style={[styles.categoryText, { color: categoryInfo.color }]}>
@@ -308,6 +321,22 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: '#212529',
     fontWeight: '500',
+  },
+  receiptIndicator: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 8,
+    gap: 8,
+  },
+  receiptThumbnail: {
+    width: 44,
+    height: 44,
+    borderRadius: 6,
+    backgroundColor: '#e5e7eb',
+  },
+  receiptIndicatorText: {
+    color: '#4b5563',
+    fontSize: 12,
   },
   categoryLabel: {
     flexDirection: 'row',
