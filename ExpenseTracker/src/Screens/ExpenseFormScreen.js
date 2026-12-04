@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -19,6 +19,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { CATEGORIES, getCategory } from '../data/categories';
 import { useExpenses } from '../context/ExpensesContext';
 import { useReceiptPicker } from '../hooks/useReceiptPicker';
+import { uploadReceipt } from '../services/cloudinary';
 import { formatFileSize } from '../services/receiptImage';
 
 export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense = null }) {
@@ -48,45 +49,91 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
   );
   const [notes, setNotes] = useState(initialExpense?.notes || '');
   const [categoryMenuVisible, setCategoryMenuVisible] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isUploadingReceipt, setIsUploadingReceipt] = useState(false);
+  const [uploadedReceipt, setUploadedReceipt] = useState(null);
+  const isSavingRef = useRef(false);
 
   const parsedAmount = Number(monto.replace(',', '.'));
   const isValid = nombre.trim().length > 0 && Number.isFinite(parsedAmount) && parsedAmount > 0 && categoria !== null;
 
-  const handleGuardar = () => {
+  const handleGuardar = async ({ saveWithoutReceipt = false } = {}) => {
+    if (isSavingRef.current) return;
     if (!isValid) {
       Alert.alert('Datos incompletos', 'Por favor ingresá un nombre y un monto mayor a cero, y seleccioná una categoría.');
       return;
     }
 
-    const payload = {
-      title: nombre.trim(),
-      description: nombre.trim(),
-      amount: parsedAmount,
-      category: categoria.label,
-      notes: notes.trim(),
-    };
+    isSavingRef.current = true;
+    setIsSaving(true);
+    let uploadFailed = false;
 
-    if (isEditing) {
-      updateExpense(initialExpense.id, payload);
+    try {
+      let receiptUrl = null;
+      if (saveWithoutReceipt) {
+        receiptUrl = isEditing ? (initialExpense.receiptUrl ?? null) : null;
+      } else if (receipt) {
+        if (uploadedReceipt?.uri === receipt.uri) {
+          receiptUrl = uploadedReceipt.url;
+        } else {
+          uploadFailed = true;
+          setIsUploadingReceipt(true);
+          try {
+            receiptUrl = await uploadReceipt(receipt);
+          } finally {
+            setIsUploadingReceipt(false);
+          }
+          uploadFailed = false;
+          setUploadedReceipt({ uri: receipt.uri, url: receiptUrl });
+        }
+      } else if (isEditing) {
+        receiptUrl = initialExpense.receiptUrl ?? null;
+      }
+
+      const payload = {
+        title: nombre.trim(),
+        description: nombre.trim(),
+        amount: parsedAmount,
+        category: categoria.label,
+        notes: notes.trim(),
+        receiptUrl,
+      };
+
+      if (isEditing) {
+        await updateExpense(initialExpense.id, payload);
+      } else {
+        await addExpense(payload);
+      }
+
+      setNombre('');
+      setMonto('');
+      setCategoria(null);
+      setNotes('');
+      setUploadedReceipt(null);
       clearReceipt();
-      Alert.alert('Gasto actualizado', '¡Los cambios se guardaron con éxito!', [
+
+      Alert.alert(isEditing ? 'Gasto actualizado' : 'Gasto guardado', '¡Los cambios se guardaron con éxito!', [
         { text: 'Aceptar', onPress: onNavigateToExpenses },
       ]);
-      return;
+    } catch (error) {
+      if (uploadFailed) {
+        Alert.alert(
+          'No se pudo subir el comprobante',
+          `${error.message || 'Revisá tu conexión e intentá nuevamente.'}\n\nPodés reintentar o guardar el gasto sin comprobante.`,
+          [
+            { text: 'Cancelar', style: 'cancel' },
+            { text: 'Guardar sin comprobante', onPress: () => handleGuardar({ saveWithoutReceipt: true }) },
+            { text: 'Reintentar', onPress: () => handleGuardar() },
+          ]
+        );
+      } else {
+        Alert.alert('No se pudo guardar el gasto', error.message || 'Intentá nuevamente.');
+      }
+    } finally {
+      isSavingRef.current = false;
+      setIsSaving(false);
+      setIsUploadingReceipt(false);
     }
-
-    // El monto se guarda como número y el formulario llama a addExpense()
-    addExpense(payload);
-
-    setNombre('');
-    setMonto('');
-    setCategoria(null);
-    setNotes('');
-    clearReceipt();
-
-    Alert.alert('Gasto guardado', '¡El gasto se registró con éxito!', [
-      { text: 'Aceptar', onPress: onNavigateToExpenses },
-    ]);
   };
 
   const originalSizeLabel = formatFileSize(receipt?.originalSizeBytes);
@@ -238,12 +285,15 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
             </View>
 
             <TouchableOpacity
-              style={[styles.button, (!isValid || isProcessingReceipt) && styles.buttonDisabled]}
+              style={[styles.button, (!isValid || isProcessingReceipt || isSaving) && styles.buttonDisabled]}
               onPress={handleGuardar}
               activeOpacity={0.8}
-              disabled={!isValid || isProcessingReceipt}
+              disabled={!isValid || isProcessingReceipt || isSaving}
             >
-              <Text style={styles.buttonText}>{isEditing ? 'Guardar cambios' : 'Guardar'}</Text>
+              {isSaving ? <ActivityIndicator size="small" color="#ffffff" /> : null}
+              <Text style={[styles.buttonText, isSaving && styles.savingButtonText]}>
+                {isUploadingReceipt ? 'Subiendo comprobante…' : isSaving ? 'Guardando…' : isEditing ? 'Guardar cambios' : 'Guardar'}
+              </Text>
             </TouchableOpacity>
           </View>
         </ScrollView>
@@ -427,6 +477,9 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontSize: 16,
     fontWeight: '600',
+  },
+  savingButtonText: {
+    marginLeft: 8,
   },
   modalBackdrop: {
     flex: 1,

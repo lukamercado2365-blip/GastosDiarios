@@ -1,6 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Alert,
+  Image,
+  Modal,
+  Pressable,
   SafeAreaView,
   ScrollView,
   StyleSheet,
@@ -11,6 +14,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useExpenses } from '../context/ExpensesContext';
 import { getCategory } from '../data/categories';
+import { getReceiptThumbnail } from '../services/cloudinary';
 
 function formatAmount(amount) {
   return `$${Number(amount).toLocaleString('es-AR')}`;
@@ -33,6 +37,7 @@ function formatDate(dateString) {
 
 export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditExpense }) {
   const { expenses, removeExpense } = useExpenses();
+  const [isReceiptViewerVisible, setIsReceiptViewerVisible] = useState(false);
 
   // El detalle recibe solo el id por parámetro y busca el gasto en el Context
   const expense = expenses.find((item) => String(item.id) === String(expenseId));
@@ -151,6 +156,25 @@ export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditE
             </View>
           </View>
 
+          {expense.receiptUrl && (
+            <View style={styles.section}>
+              <Text style={styles.label}>Comprobante</Text>
+              <TouchableOpacity
+                onPress={() => setIsReceiptViewerVisible(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Ver comprobante en tamaño completo"
+              >
+                <Image
+                  source={{ uri: getReceiptThumbnail(expense.receiptUrl, 800) }}
+                  style={styles.receiptImage}
+                  resizeMode="contain"
+                  accessibilityLabel="Comprobante del gasto"
+                />
+                <Text style={styles.receiptHint}>Tocá la imagen para verla completa</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+
           {expense.hasPendingWrites && (
             <View style={styles.pendingBanner}>
               <Text style={styles.pendingBannerText}>
@@ -160,6 +184,34 @@ export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditE
           )}
         </View>
       </ScrollView>
+      <Modal
+        visible={isReceiptViewerVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setIsReceiptViewerVisible(false)}
+      >
+        <Pressable
+          style={styles.receiptViewerBackdrop}
+          onPress={() => setIsReceiptViewerVisible(false)}
+          accessibilityRole="button"
+          accessibilityLabel="Cerrar comprobante"
+        >
+          <TouchableOpacity
+            style={styles.receiptViewerClose}
+            onPress={() => setIsReceiptViewerVisible(false)}
+            accessibilityRole="button"
+            accessibilityLabel="Cerrar comprobante"
+          >
+            <Ionicons name="close" size={28} color="#ffffff" />
+          </TouchableOpacity>
+          <Image
+            source={{ uri: expense.receiptUrl }}
+            style={styles.receiptFullImage}
+            resizeMode="contain"
+            accessibilityLabel="Comprobante en tamaño completo"
+          />
+        </Pressable>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -285,6 +337,33 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#8c959f',
     fontStyle: 'italic',
+  },
+  receiptImage: {
+    width: '100%',
+    height: 260,
+    backgroundColor: '#f3f4f6',
+    borderRadius: 8,
+  },
+  receiptHint: {
+    color: '#6b7280',
+    fontSize: 12,
+    marginTop: 6,
+    textAlign: 'center',
+  },
+  receiptViewerBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.94)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 16,
+  },
+  receiptViewerClose: {
+    alignSelf: 'flex-end',
+    padding: 8,
+  },
+  receiptFullImage: {
+    width: '100%',
+    height: '85%',
   },
   pendingBanner: {
     backgroundColor: '#fef3c7',

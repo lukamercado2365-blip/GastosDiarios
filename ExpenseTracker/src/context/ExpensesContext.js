@@ -35,6 +35,7 @@ function normalizeExpensePayload(data) {
     amount: Number(data.amount) || 0,
     category: categoryName,
     notes: data.notes || '',
+    receiptUrl: data.receiptUrl ?? null,
   };
 }
 
