@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
+  Image,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -16,9 +18,22 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { CATEGORIES, getCategory } from '../data/categories';
 import { useExpenses } from '../context/ExpensesContext';
+import { useReceiptPicker } from '../hooks/useReceiptPicker';
+import { formatFileSize } from '../services/receiptImage';
 
 export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense = null }) {
   const { addExpense, updateExpense } = useExpenses();
+  const {
+    receipt,
+    isProcessing: isProcessingReceipt,
+    prePermissionVisible,
+    handleCameraPress,
+    handleGalleryPress,
+    confirmPrePermission,
+    dismissPrePermission,
+    switchToGalleryFromPrePermission,
+    clearReceipt,
+  } = useReceiptPicker();
   const isEditing = Boolean(initialExpense);
   const [nombre, setNombre] = useState(
     initialExpense ? (initialExpense.title || initialExpense.description || '') : ''
@@ -50,7 +65,8 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
       setCategoria(null);
       setNotes('');
     }
-  }, [initialExpense]);
+    clearReceipt();
+  }, [initialExpense, clearReceipt]);
 
   const parsedAmount = Number(monto.replace(',', '.'));
   const isValid = nombre.trim().length > 0 && Number.isFinite(parsedAmount) && parsedAmount > 0 && categoria !== null;
@@ -71,6 +87,7 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
 
     if (isEditing) {
       updateExpense(initialExpense.id, payload);
+      clearReceipt();
       Alert.alert('Gasto actualizado', '¡Los cambios se guardaron con éxito!', [
         { text: 'Aceptar', onPress: onNavigateToExpenses },
       ]);
@@ -84,11 +101,15 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
     setMonto('');
     setCategoria(null);
     setNotes('');
+    clearReceipt();
 
     Alert.alert('Gasto guardado', '¡El gasto se registró con éxito!', [
       { text: 'Aceptar', onPress: onNavigateToExpenses },
     ]);
   };
+
+  const originalSizeLabel = formatFileSize(receipt?.originalSizeBytes);
+  const optimizedSizeLabel = formatFileSize(receipt?.optimizedSizeBytes);
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -167,11 +188,79 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
               />
             </View>
 
+            <View style={styles.inputGroup}>
+              <Text style={styles.label}>Comprobante (opcional)</Text>
+
+              {isProcessingReceipt ? (
+                <View style={styles.processingBox}>
+                  <ActivityIndicator size="small" color="#2b8a3e" />
+                  <Text style={styles.processingText}>Optimizando comprobante...</Text>
+                </View>
+              ) : receipt ? (
+                <View style={styles.previewBox}>
+                  <Image
+                    source={{ uri: receipt.uri }}
+                    style={styles.receiptPreview}
+                    resizeMode="cover"
+                    accessibilityLabel="Vista previa del comprobante"
+                  />
+                  <Text style={styles.receiptMetaText}>
+                    {receipt.width} × {receipt.height} px
+                    {originalSizeLabel && optimizedSizeLabel
+                      ? ` · Original: ${originalSizeLabel} → Optimizada: ${optimizedSizeLabel}`
+                      : optimizedSizeLabel
+                        ? ` · Optimizada: ${optimizedSizeLabel}`
+                        : ''}
+                  </Text>
+                  <View style={styles.previewActionsRow}>
+                    <TouchableOpacity
+                      style={[styles.previewActionButton, styles.retakeButton]}
+                      onPress={handleCameraPress}
+                      accessibilityRole="button"
+                      accessibilityLabel="Volver a tomar foto del comprobante"
+                    >
+                      <Ionicons name="camera-outline" size={16} color="#1d4ed8" />
+                      <Text style={styles.retakeButtonText}>Volver a tomar</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.previewActionButton, styles.removePhotoButton]}
+                      onPress={clearReceipt}
+                      accessibilityRole="button"
+                      accessibilityLabel="Quitar foto del comprobante"
+                    >
+                      <Ionicons name="trash-outline" size={16} color="#dc2626" />
+                      <Text style={styles.removePhotoButtonText}>Quitar foto</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ) : (
+                <View style={styles.receiptButtonsContainer}>
+                  <TouchableOpacity
+                    style={styles.cameraButton}
+                    onPress={handleCameraPress}
+                    accessibilityRole="button"
+                    accessibilityLabel="Fotografiar comprobante"
+                  >
+                    <Text style={styles.cameraButtonText}>📷 Fotografiar comprobante</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.galleryButton}
+                    onPress={handleGalleryPress}
+                    accessibilityRole="button"
+                    accessibilityLabel="Elegir de la galería"
+                  >
+                    <Ionicons name="images-outline" size={18} color="#374151" />
+                    <Text style={styles.galleryButtonText}>Elegir de la galería</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+            </View>
+
             <TouchableOpacity
-              style={[styles.button, !isValid && styles.buttonDisabled]}
+              style={[styles.button, (!isValid || isProcessingReceipt) && styles.buttonDisabled]}
               onPress={handleGuardar}
               activeOpacity={0.8}
-              disabled={!isValid}
+              disabled={!isValid || isProcessingReceipt}
             >
               <Text style={styles.buttonText}>{isEditing ? 'Guardar cambios' : 'Guardar'}</Text>
             </TouchableOpacity>
@@ -205,6 +294,52 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
                 </TouchableOpacity>
               ))}
             </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      <Modal
+        visible={prePermissionVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={dismissPrePermission}
+      >
+        <Pressable style={styles.modalBackdrop} onPress={dismissPrePermission}>
+          <Pressable style={styles.permissionDialog} onPress={(event) => event.stopPropagation()}>
+            <View style={styles.permissionIconBadge}>
+              <Ionicons name="camera-outline" size={28} color="#2b8a3e" />
+            </View>
+            <Text style={styles.permissionTitle}>Acceso a la cámara</Text>
+            <Text style={styles.permissionBody}>
+              Necesitamos usar la cámara para fotografiar el ticket o comprobante de tu gasto. La imagen se optimiza en tu teléfono antes de guardarse.
+            </Text>
+            <Text style={styles.permissionNote}>
+              Si preferís no dar permiso, podés elegir una foto de la galería o cargar el gasto sin comprobante.
+            </Text>
+            <TouchableOpacity
+              style={styles.permissionPrimaryButton}
+              onPress={confirmPrePermission}
+              accessibilityRole="button"
+              accessibilityLabel="Continuar y solicitar permiso de cámara"
+            >
+              <Text style={styles.permissionPrimaryButtonText}>Continuar</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.permissionSecondaryButton}
+              onPress={switchToGalleryFromPrePermission}
+              accessibilityRole="button"
+              accessibilityLabel="Elegir de la galería"
+            >
+              <Text style={styles.permissionSecondaryButtonText}>Elegir de la galería</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.permissionCancelButton}
+              onPress={dismissPrePermission}
+              accessibilityRole="button"
+              accessibilityLabel="Cancelar"
+            >
+              <Text style={styles.permissionCancelButtonText}>Ahora no</Text>
+            </TouchableOpacity>
           </Pressable>
         </Pressable>
       </Modal>
@@ -346,5 +481,179 @@ const styles = StyleSheet.create({
   categoryOptionText: {
     fontSize: 16,
     color: '#212529',
+  },
+  receiptButtonsContainer: {
+    gap: 10,
+  },
+  cameraButton: {
+    backgroundColor: '#e8f5e9',
+    borderWidth: 1,
+    borderColor: '#2b8a3e',
+    borderRadius: 8,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cameraButtonText: {
+    color: '#1b5e20',
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  galleryButton: {
+    flexDirection: 'row',
+    backgroundColor: '#f3f4f6',
+    borderWidth: 1,
+    borderColor: '#d1d5db',
+    borderRadius: 8,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  galleryButtonText: {
+    color: '#374151',
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  processingBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    paddingVertical: 18,
+    borderRadius: 8,
+    backgroundColor: '#f9fafb',
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+  },
+  processingText: {
+    fontSize: 14,
+    color: '#4b5563',
+    fontWeight: '500',
+  },
+  previewBox: {
+    backgroundColor: '#f9fafb',
+    borderWidth: 1,
+    borderColor: '#d1d5db',
+    borderRadius: 10,
+    padding: 10,
+  },
+  receiptPreview: {
+    width: '100%',
+    height: 190,
+    borderRadius: 8,
+    backgroundColor: '#e5e7eb',
+  },
+  receiptMetaText: {
+    fontSize: 12,
+    color: '#4b5563',
+    textAlign: 'center',
+    marginTop: 8,
+  },
+  previewActionsRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 10,
+  },
+  previewActionButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  retakeButton: {
+    backgroundColor: '#eff6ff',
+    borderColor: '#bfdbfe',
+  },
+  retakeButtonText: {
+    color: '#1d4ed8',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  removePhotoButton: {
+    backgroundColor: '#fef2f2',
+    borderColor: '#fecaca',
+  },
+  removePhotoButtonText: {
+    color: '#dc2626',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  permissionDialog: {
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    padding: 22,
+    alignItems: 'center',
+  },
+  permissionIconBadge: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: '#e8f5e9',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
+  permissionTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#1f2937',
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  permissionBody: {
+    fontSize: 14,
+    color: '#374151',
+    textAlign: 'center',
+    lineHeight: 20,
+    marginBottom: 8,
+  },
+  permissionNote: {
+    fontSize: 13,
+    color: '#6b7280',
+    textAlign: 'center',
+    lineHeight: 18,
+    marginBottom: 18,
+  },
+  permissionPrimaryButton: {
+    width: '100%',
+    backgroundColor: '#2b8a3e',
+    borderRadius: 8,
+    paddingVertical: 12,
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  permissionPrimaryButtonText: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  permissionSecondaryButton: {
+    width: '100%',
+    backgroundColor: '#f3f4f6',
+    borderRadius: 8,
+    paddingVertical: 11,
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  permissionSecondaryButtonText: {
+    color: '#1f2937',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  permissionCancelButton: {
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+  },
+  permissionCancelButtonText: {
+    color: '#6b7280',
+    fontSize: 14,
+    fontWeight: '500',
   },
 });

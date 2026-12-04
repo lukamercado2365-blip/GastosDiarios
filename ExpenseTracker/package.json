@@ -7,6 +7,8 @@
     "@react-native-async-storage/async-storage": "2.2.0",
     "@react-native-community/netinfo": "11.4.1",
     "expo": "~57.0.0",
+    "expo-image-manipulator": "~57.0.23",
+    "expo-image-picker": "~57.0.22",
     "expo-status-bar": "~57.0.0",
     "firebase": "^13.4.0",
     "react": "^19.2.3",
