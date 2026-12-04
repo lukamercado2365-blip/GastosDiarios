@@ -6,6 +6,18 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 export const MAX_RECEIPT_WIDTH = 1200;
 export const RECEIPT_JPEG_QUALITY = 0.6;
 
+function getBase64ByteLength(base64) {
+  if (!base64 || typeof base64 !== 'string') {
+    return null;
+  }
+  const sanitized = base64.replace(/\s+/g, '');
+  if (!sanitized.length) {
+    return null;
+  }
+  const padding = sanitized.endsWith('==') ? 2 : sanitized.endsWith('=') ? 1 : 0;
+  return Math.floor((sanitized.length * 3) / 4) - padding;
+}
+
 async function getUriFileSize(uri, fallbackSize = null) {
   if (typeof fallbackSize === 'number' && fallbackSize > 0) {
     return fallbackSize;
@@ -17,12 +29,17 @@ async function getUriFileSize(uri, fallbackSize = null) {
   if (Platform.OS !== 'web') {
     try {
       const nativeFile = new ExpoFile(uri);
-      if (nativeFile.exists && typeof nativeFile.size === 'number' && nativeFile.size > 0) {
+      const info = nativeFile.info?.();
+      if (typeof info?.size === 'number' && info.size > 0) {
+        return info.size;
+      }
+      if (typeof nativeFile.size === 'number' && nativeFile.size > 0) {
         return nativeFile.size;
       }
     } catch {
-      // Si no se puede leer con FileSystem nativo, probamos fallback por fetch.
+      return null;
     }
+    return null;
   }
 
   try {
@@ -98,9 +115,11 @@ export async function optimizeReceiptImage(asset) {
     const saved = await renderedImage.saveAsync({
       compress: RECEIPT_JPEG_QUALITY,
       format: SaveFormat.JPEG,
+      base64: true,
     });
 
-    const optimizedSizeBytes = await getUriFileSize(saved.uri);
+    const optimizedSizeBytes =
+      getBase64ByteLength(saved.base64) ?? (await getUriFileSize(saved.uri));
 
     return {
       uri: saved.uri,
