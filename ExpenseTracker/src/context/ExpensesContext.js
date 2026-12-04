@@ -40,13 +40,12 @@ function normalizeExpensePayload(data) {
 
 export function ExpensesProvider({ children }) {
   const [expenses, setExpenses] = useState([]);
-  const [isLoaded, setIsLoaded] = useState(false);
+  const [isLoaded, setIsLoaded] = useState(() => !isFirebaseConfigured || !db);
   const [userId, setUserId] = useState(null);
-  const [authReady, setAuthReady] = useState(false);
+  const [authReady, setAuthReady] = useState(() => !isFirebaseConfigured || !auth);
 
   useEffect(() => {
     if (!isFirebaseConfigured || !auth) {
-      setAuthReady(true);
       return undefined;
     }
 
@@ -64,12 +63,7 @@ export function ExpensesProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    if (!authReady) {
-      return undefined;
-    }
-
-    if (!isFirebaseConfigured || !db) {
-      setIsLoaded(true);
+    if (!authReady || !isFirebaseConfigured || !db) {
       return undefined;
     }
 
