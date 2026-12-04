@@ -1,5 +1,6 @@
-import { Linking } from 'react-native';
+import { Linking, Platform } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
+import { File as ExpoFile } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 
 export const MAX_RECEIPT_WIDTH = 1200;
@@ -11,6 +12,17 @@ async function getUriFileSize(uri, fallbackSize = null) {
   }
   if (!uri) {
     return null;
+  }
+
+  if (Platform.OS !== 'web') {
+    try {
+      const nativeFile = new ExpoFile(uri);
+      if (nativeFile.exists && typeof nativeFile.size === 'number' && nativeFile.size > 0) {
+        return nativeFile.size;
+      }
+    } catch {
+      // Si no se puede leer con FileSystem nativo, probamos fallback por fetch.
+    }
   }
 
   try {
