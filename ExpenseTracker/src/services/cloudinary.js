@@ -43,13 +43,27 @@ export async function uploadReceipt(file) {
   formData.append('file', uploadFile, filePayload.name);
   formData.append('upload_preset', UPLOAD_PRESET);
 
-  const response = await expoFetch(
-    `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`,
-    {
-      method: 'POST',
-      body: formData,
-    }
-  );
+  let response;
+  try {
+    response = await expoFetch(
+      `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`,
+      {
+        method: 'POST',
+        body: formData,
+      }
+    );
+  } catch (error) {
+    const rawMessage = String(error?.message || '');
+    const isNetworkError =
+      /network|unknownhost|failed to fetch|fetch failed|timed out|timeout|internet|offline/i.test(
+        rawMessage
+      );
+    throw new Error(
+      isNetworkError
+        ? 'No se pudo conectar con Cloudinary. Verificá tu conexión a internet.'
+        : rawMessage || 'Error de red al subir el comprobante a Cloudinary.'
+    );
+  }
 
   let data = null;
   try {

@@ -18,12 +18,27 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { CATEGORIES, getCategory } from '../data/categories';
 import { useExpenses } from '../context/ExpensesContext';
+import { useClipboard } from '../hooks/useClipboard';
 import { useReceiptPicker } from '../hooks/useReceiptPicker';
 import { uploadReceipt } from '../services/cloudinary';
 import { formatFileSize } from '../services/receiptImage';
 
 export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense = null }) {
   const { addExpense, updateExpense } = useExpenses();
+  const {
+    isAvailable: isClipboardAvailable,
+    isReading: isReadingClipboard,
+    error: clipboardError,
+    prePermissionVisible: clipboardPrePermissionVisible,
+    confirmationVisible: clipboardConfirmationVisible,
+    detectedExpense,
+    pasteFromClipboard,
+    confirmPrePermission: confirmClipboardPrePermission,
+    dismissPrePermission: dismissClipboardPrePermission,
+    confirmDetectedExpense,
+    cancelDetectedExpense,
+    clearError: clearClipboardError,
+  } = useClipboard();
   const {
     receipt,
     isProcessing: isProcessingReceipt,
@@ -99,11 +114,14 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
         receiptUrl,
       };
 
-      if (isEditing) {
-        await updateExpense(initialExpense.id, payload);
-      } else {
-        await addExpense(payload);
-      }
+      const pendingWrite = isEditing
+        ? updateExpense(initialExpense.id, payload)
+        : addExpense(payload);
+
+      // Esperamos solo a Cloudinary; Firestore resuelve en segundo plano vía Sync Queue local.
+      Promise.resolve(pendingWrite).catch((writeError) => {
+        console.error('Error al sincronizar el gasto con Firestore:', writeError);
+      });
 
       setNombre('');
       setMonto('');
@@ -112,9 +130,11 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
       setUploadedReceipt(null);
       clearReceipt();
 
-      Alert.alert(isEditing ? 'Gasto actualizado' : 'Gasto guardado', '¡Los cambios se guardaron con éxito!', [
-        { text: 'Aceptar', onPress: onNavigateToExpenses },
-      ]);
+      Alert.alert(
+        isEditing ? 'Gasto actualizado' : 'Gasto guardado',
+        isEditing ? '¡Los cambios se guardaron con éxito!' : '¡El gasto se registró con éxito!',
+        [{ text: 'Aceptar', onPress: onNavigateToExpenses }]
+      );
     } catch (error) {
       if (uploadFailed) {
         Alert.alert(
@@ -139,6 +159,35 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
   const originalSizeLabel = formatFileSize(receipt?.originalSizeBytes);
   const optimizedSizeLabel = formatFileSize(receipt?.optimizedSizeBytes);
 
+  const willOverwriteMonto = monto.trim().length > 0;
+  const willOverwriteNombre = Boolean(detectedExpense?.suggestedTitle) && nombre.trim().length > 0;
+  const willOverwriteCategoria = Boolean(detectedExpense?.suggestedCategory) && categoria !== null;
+  const overwrittenFields = [
+    willOverwriteNombre ? 'Nombre' : null,
+    willOverwriteMonto ? 'Monto' : null,
+    willOverwriteCategoria ? 'Categoría' : null,
+  ].filter(Boolean);
+  const overwrittenFieldsLabel =
+    overwrittenFields.length <= 2
+      ? overwrittenFields.join(' y ')
+      : `${overwrittenFields.slice(0, -1).join(', ')} y ${overwrittenFields[overwrittenFields.length - 1]}`;
+  const hasOverwriteWarning = overwrittenFields.length > 0;
+
+  const handleApplyDetectedExpense = () => {
+    const data = confirmDetectedExpense();
+    if (!data) {
+      return;
+    }
+    setMonto(String(data.amount));
+    if (data.suggestedTitle) {
+      setNombre(data.suggestedTitle);
+    }
+    if (data.suggestedCategory) {
+      setCategoria(data.suggestedCategory);
+    }
+    clearClipboardError();
+  };
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <KeyboardAvoidingView
@@ -158,6 +207,44 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
             </TouchableOpacity>
 
             <Text style={styles.title}>{isEditing ? 'Editar Gasto' : 'Cargar Gasto'}</Text>
+
+            <View style={styles.clipboardSection}>
+              <TouchableOpacity
+                style={[
+                  styles.clipboardButton,
+                  (!isClipboardAvailable || isReadingClipboard || isSaving) && styles.clipboardButtonDisabled,
+                ]}
+                onPress={pasteFromClipboard}
+                disabled={!isClipboardAvailable || isReadingClipboard || isSaving}
+                accessibilityRole="button"
+                accessibilityLabel="Pegar desde el portapapeles"
+              >
+                {isReadingClipboard ? (
+                  <ActivityIndicator size="small" color="#1d4ed8" />
+                ) : (
+                  <Ionicons
+                    name="clipboard-outline"
+                    size={18}
+                    color={isClipboardAvailable ? '#1d4ed8' : '#9ca3af'}
+                  />
+                )}
+                <Text
+                  style={[
+                    styles.clipboardButtonText,
+                    !isClipboardAvailable && styles.clipboardButtonTextDisabled,
+                  ]}
+                >
+                  {isReadingClipboard ? 'Leyendo portapapeles…' : 'Pegar desde el portapapeles'}
+                </Text>
+              </TouchableOpacity>
+
+              {clipboardError ? (
+                <View style={styles.clipboardFeedbackBox} accessibilityLiveRegion="polite">
+                  <Ionicons name="information-circle-outline" size={18} color="#92400e" />
+                  <Text style={styles.clipboardFeedbackText}>{clipboardError}</Text>
+                </View>
+              ) : null}
+            </View>
 
             <View style={styles.inputGroup}>
               <Text style={styles.label}>Nombre del gasto</Text>
@@ -286,7 +373,7 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
 
             <TouchableOpacity
               style={[styles.button, (!isValid || isProcessingReceipt || isSaving) && styles.buttonDisabled]}
-              onPress={handleGuardar}
+              onPress={() => handleGuardar()}
               activeOpacity={0.8}
               disabled={!isValid || isProcessingReceipt || isSaving}
             >
@@ -370,6 +457,114 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
               accessibilityLabel="Cancelar"
             >
               <Text style={styles.permissionCancelButtonText}>Ahora no</Text>
+            </TouchableOpacity>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      <Modal
+        visible={clipboardPrePermissionVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={dismissClipboardPrePermission}
+      >
+        <Pressable style={styles.modalBackdrop} onPress={dismissClipboardPrePermission}>
+          <Pressable style={styles.permissionDialog} onPress={(event) => event.stopPropagation()}>
+            <View style={[styles.permissionIconBadge, styles.clipboardIconBadge]}>
+              <Ionicons name="clipboard-outline" size={28} color="#1d4ed8" />
+            </View>
+            <Text style={styles.permissionTitle}>Acceso al portapapeles</Text>
+            <Text style={styles.permissionBody}>
+              Vamos a leer el texto que copiaste para detectar el monto y sugerir el nombre del gasto automáticamente.
+            </Text>
+            <Text style={styles.permissionNote}>
+              Solo leemos el portapapeles cuando tocás este botón y nunca completamos los campos sin tu confirmación previa. En iOS o la web el sistema puede mostrarte un aviso de permiso.
+            </Text>
+            <TouchableOpacity
+              style={[styles.permissionPrimaryButton, styles.clipboardPrimaryButton]}
+              onPress={confirmClipboardPrePermission}
+              accessibilityRole="button"
+              accessibilityLabel="Continuar y leer el portapapeles"
+            >
+              <Text style={styles.permissionPrimaryButtonText}>Continuar</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.permissionCancelButton}
+              onPress={dismissClipboardPrePermission}
+              accessibilityRole="button"
+              accessibilityLabel="Cancelar lectura del portapapeles"
+            >
+              <Text style={styles.permissionCancelButtonText}>Ahora no</Text>
+            </TouchableOpacity>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      <Modal
+        visible={clipboardConfirmationVisible && Boolean(detectedExpense)}
+        transparent
+        animationType="fade"
+        onRequestClose={cancelDetectedExpense}
+      >
+        <Pressable style={styles.modalBackdrop} onPress={cancelDetectedExpense}>
+          <Pressable style={styles.permissionDialog} onPress={(event) => event.stopPropagation()}>
+            <View style={[styles.permissionIconBadge, styles.clipboardIconBadge]}>
+              <Ionicons name="checkmark-done-outline" size={28} color="#1d4ed8" />
+            </View>
+            <Text style={styles.permissionTitle}>¿Completar con lo detectado?</Text>
+            <Text style={styles.permissionBody}>
+              Revisá los datos encontrados en tu portapapeles antes de cargarlos en el formulario:
+            </Text>
+
+            <View style={styles.detectedPreviewBox}>
+              <View style={styles.detectedRow}>
+                <Text style={styles.detectedLabel}>Monto detectado</Text>
+                <Text style={styles.detectedAmountValue}>
+                  {detectedExpense ? `$${detectedExpense.amount.toLocaleString('es-AR')}` : ''}
+                </Text>
+              </View>
+              <View style={styles.detectedRow}>
+                <Text style={styles.detectedLabel}>Nombre sugerido</Text>
+                <Text style={styles.detectedTitleValue}>
+                  {detectedExpense?.suggestedTitle || 'Sin descripción (solo se completará el monto)'}
+                </Text>
+              </View>
+              {detectedExpense?.suggestedCategory ? (
+                <View style={styles.detectedRow}>
+                  <Text style={styles.detectedLabel}>Categoría detectada</Text>
+                  <Text style={styles.detectedTitleValue}>
+                    {detectedExpense.suggestedCategory.label}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+
+            {hasOverwriteWarning ? (
+              <View style={styles.overwriteWarningBox}>
+                <Ionicons name="warning-outline" size={18} color="#b45309" />
+                <Text style={styles.overwriteWarningText}>
+                  Ya tenés datos escritos en {overwrittenFieldsLabel}. Si aceptás, se reemplazarán por estos valores.
+                </Text>
+              </View>
+            ) : null}
+
+            <TouchableOpacity
+              style={[styles.permissionPrimaryButton, styles.clipboardPrimaryButton]}
+              onPress={handleApplyDetectedExpense}
+              accessibilityRole="button"
+              accessibilityLabel="Aceptar y completar formulario con los datos detectados"
+            >
+              <Text style={styles.permissionPrimaryButtonText}>
+                {hasOverwriteWarning ? 'Reemplazar y completar' : 'Completar formulario'}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.permissionCancelButton}
+              onPress={cancelDetectedExpense}
+              accessibilityRole="button"
+              accessibilityLabel="Cancelar y dejar el formulario como estaba"
+            >
+              <Text style={styles.permissionCancelButtonText}>Cancelar</Text>
             </TouchableOpacity>
           </Pressable>
         </Pressable>
@@ -464,6 +659,8 @@ const styles = StyleSheet.create({
     color: '#888',
   },
   button: {
+    flexDirection: 'row',
+    justifyContent: 'center',
     backgroundColor: '#2563eb',
     borderRadius: 8,
     paddingVertical: 14,
@@ -689,5 +886,104 @@ const styles = StyleSheet.create({
     color: '#6b7280',
     fontSize: 14,
     fontWeight: '500',
+  },
+  clipboardSection: {
+    marginBottom: 18,
+  },
+  clipboardButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#eff6ff',
+    borderWidth: 1,
+    borderColor: '#bfdbfe',
+    borderRadius: 8,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+  },
+  clipboardButtonDisabled: {
+    backgroundColor: '#f3f4f6',
+    borderColor: '#e5e7eb',
+  },
+  clipboardButtonText: {
+    color: '#1d4ed8',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  clipboardButtonTextDisabled: {
+    color: '#9ca3af',
+  },
+  clipboardFeedbackBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    marginTop: 8,
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    backgroundColor: '#fef3c7',
+    borderWidth: 1,
+    borderColor: '#f59e0b',
+  },
+  clipboardFeedbackText: {
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 18,
+    color: '#92400e',
+  },
+  clipboardIconBadge: {
+    backgroundColor: '#eff6ff',
+  },
+  clipboardPrimaryButton: {
+    backgroundColor: '#1d4ed8',
+  },
+  detectedPreviewBox: {
+    width: '100%',
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    borderRadius: 10,
+    padding: 12,
+    marginTop: 4,
+    marginBottom: 14,
+    gap: 10,
+  },
+  detectedRow: {
+    gap: 2,
+  },
+  detectedLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#64748b',
+    textTransform: 'uppercase',
+  },
+  detectedAmountValue: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#2b8a3e',
+  },
+  detectedTitleValue: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#1f2937',
+  },
+  overwriteWarningBox: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    backgroundColor: '#fef3c7',
+    borderWidth: 1,
+    borderColor: '#f59e0b',
+    borderRadius: 8,
+    padding: 10,
+    marginBottom: 14,
+  },
+  overwriteWarningText: {
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 18,
+    color: '#92400e',
   },
 });

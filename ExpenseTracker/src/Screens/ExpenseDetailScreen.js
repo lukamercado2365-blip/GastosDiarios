@@ -14,6 +14,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useExpenses } from '../context/ExpensesContext';
 import { getCategory } from '../data/categories';
+import { useClipboard } from '../hooks/useClipboard';
 import { getReceiptThumbnail } from '../services/cloudinary';
 
 function formatAmount(amount) {
@@ -37,6 +38,7 @@ function formatDate(dateString) {
 
 export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditExpense }) {
   const { expenses, removeExpense } = useExpenses();
+  const { isCopied, copyToClipboard } = useClipboard();
   const [isReceiptViewerVisible, setIsReceiptViewerVisible] = useState(false);
 
   // El detalle recibe solo el id por parámetro y busca el gasto en el Context
@@ -81,6 +83,14 @@ export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditE
 
   const categoryInfo = getCategory(expense.category);
   const itemTitle = expense.title || expense.description || 'Sin título';
+
+  const handleCopySummary = async () => {
+    const summary = `${itemTitle} · ${formatAmount(expense.amount)} · ${categoryInfo.label} · ${formatDate(expense.createdAt || expense.date)}`;
+    const copied = await copyToClipboard(summary);
+    if (!copied) {
+      Alert.alert('No se pudo copiar', 'El portapapeles no está disponible en este momento.');
+    }
+  };
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -182,6 +192,22 @@ export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditE
               </Text>
             </View>
           )}
+
+          <TouchableOpacity
+            style={[styles.copySummaryButton, isCopied && styles.copySummaryButtonCopied]}
+            onPress={handleCopySummary}
+            accessibilityRole="button"
+            accessibilityLabel={isCopied ? 'Resumen copiado al portapapeles' : 'Copiar resumen del gasto'}
+          >
+            <Ionicons
+              name={isCopied ? 'checkmark-circle-outline' : 'copy-outline'}
+              size={18}
+              color={isCopied ? '#15803d' : '#1d4ed8'}
+            />
+            <Text style={[styles.copySummaryButtonText, isCopied && styles.copySummaryButtonTextCopied]}>
+              {isCopied ? 'Copiado' : 'Copiar resumen'}
+            </Text>
+          </TouchableOpacity>
         </View>
       </ScrollView>
       <Modal
@@ -378,6 +404,31 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     color: '#92400e',
+  },
+  copySummaryButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 14,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    borderRadius: 8,
+    backgroundColor: '#eff6ff',
+    borderWidth: 1,
+    borderColor: '#bfdbfe',
+  },
+  copySummaryButtonCopied: {
+    backgroundColor: '#dcfce7',
+    borderColor: '#86efac',
+  },
+  copySummaryButtonText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#1d4ed8',
+  },
+  copySummaryButtonTextCopied: {
+    color: '#15803d',
   },
   notFoundTitle: {
     fontSize: 20,
