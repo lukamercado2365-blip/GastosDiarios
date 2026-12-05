@@ -114,11 +114,14 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
         receiptUrl,
       };
 
-      if (isEditing) {
-        await updateExpense(initialExpense.id, payload);
-      } else {
-        await addExpense(payload);
-      }
+      const pendingWrite = isEditing
+        ? updateExpense(initialExpense.id, payload)
+        : addExpense(payload);
+
+      // Esperamos solo a Cloudinary; Firestore resuelve en segundo plano vía Sync Queue local.
+      Promise.resolve(pendingWrite).catch((writeError) => {
+        console.error('Error al sincronizar el gasto con Firestore:', writeError);
+      });
 
       setNombre('');
       setMonto('');
@@ -127,9 +130,11 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
       setUploadedReceipt(null);
       clearReceipt();
 
-      Alert.alert(isEditing ? 'Gasto actualizado' : 'Gasto guardado', '¡Los cambios se guardaron con éxito!', [
-        { text: 'Aceptar', onPress: onNavigateToExpenses },
-      ]);
+      Alert.alert(
+        isEditing ? 'Gasto actualizado' : 'Gasto guardado',
+        isEditing ? '¡Los cambios se guardaron con éxito!' : '¡El gasto se registró con éxito!',
+        [{ text: 'Aceptar', onPress: onNavigateToExpenses }]
+      );
     } catch (error) {
       if (uploadFailed) {
         Alert.alert(
@@ -156,10 +161,16 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
 
   const willOverwriteMonto = monto.trim().length > 0;
   const willOverwriteNombre = Boolean(detectedExpense?.suggestedTitle) && nombre.trim().length > 0;
+  const willOverwriteCategoria = Boolean(detectedExpense?.suggestedCategory) && categoria !== null;
   const overwrittenFields = [
     willOverwriteNombre ? 'Nombre' : null,
     willOverwriteMonto ? 'Monto' : null,
+    willOverwriteCategoria ? 'Categoría' : null,
   ].filter(Boolean);
+  const overwrittenFieldsLabel =
+    overwrittenFields.length <= 2
+      ? overwrittenFields.join(' y ')
+      : `${overwrittenFields.slice(0, -1).join(', ')} y ${overwrittenFields[overwrittenFields.length - 1]}`;
   const hasOverwriteWarning = overwrittenFields.length > 0;
 
   const handleApplyDetectedExpense = () => {
@@ -170,6 +181,9 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
     setMonto(String(data.amount));
     if (data.suggestedTitle) {
       setNombre(data.suggestedTitle);
+    }
+    if (data.suggestedCategory) {
+      setCategoria(data.suggestedCategory);
     }
     clearClipboardError();
   };
@@ -359,7 +373,7 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
 
             <TouchableOpacity
               style={[styles.button, (!isValid || isProcessingReceipt || isSaving) && styles.buttonDisabled]}
-              onPress={handleGuardar}
+              onPress={() => handleGuardar()}
               activeOpacity={0.8}
               disabled={!isValid || isProcessingReceipt || isSaving}
             >
@@ -515,13 +529,21 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
                   {detectedExpense?.suggestedTitle || 'Sin descripción (solo se completará el monto)'}
                 </Text>
               </View>
+              {detectedExpense?.suggestedCategory ? (
+                <View style={styles.detectedRow}>
+                  <Text style={styles.detectedLabel}>Categoría detectada</Text>
+                  <Text style={styles.detectedTitleValue}>
+                    {detectedExpense.suggestedCategory.label}
+                  </Text>
+                </View>
+              ) : null}
             </View>
 
             {hasOverwriteWarning ? (
               <View style={styles.overwriteWarningBox}>
                 <Ionicons name="warning-outline" size={18} color="#b45309" />
                 <Text style={styles.overwriteWarningText}>
-                  Ya tenés datos escritos en {overwrittenFields.join(' y ')}. Si aceptás, se reemplazarán por estos valores.
+                  Ya tenés datos escritos en {overwrittenFieldsLabel}. Si aceptás, se reemplazarán por estos valores.
                 </Text>
               </View>
             ) : null}
@@ -637,6 +659,8 @@ const styles = StyleSheet.create({
     color: '#888',
   },
   button: {
+    flexDirection: 'row',
+    justifyContent: 'center',
     backgroundColor: '#2563eb',
     borderRadius: 8,
     paddingVertical: 14,

@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
+import { CATEGORIES } from '../data/categories';
 
 const MAX_SUGGESTED_TITLE_LENGTH = 60;
 const MAX_REASONABLE_AMOUNT = 999999999;
@@ -111,18 +112,108 @@ function findAmountMatch(text) {
     .replace(DATE_OR_TIME_REGEX, ' ')
     .replace(LONG_DIGITS_REGEX, ' ');
 
-  const numberMatches = sanitized.matchAll(/(?<![\w.,])\d[\d.,]*(?![\w.,])/g);
+  const numberMatches = sanitized.matchAll(/(?:^|[^\w.,])(\d[\d.,]*)(?![\w.,])/g);
   for (const match of numberMatches) {
-    const amount = normalizeNumericToken(match[0]);
+    const amount = normalizeNumericToken(match[1]);
     if (amount !== null) {
       return {
         amount,
-        matchedFragment: match[0],
+        matchedFragment: match[1],
       };
     }
   }
 
   return null;
+}
+
+function normalizeForCategoryMatch(value) {
+  return String(value || '')
+    .trim()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
+function findCategoryForSegment(segment) {
+  const normalizedSegment = normalizeForCategoryMatch(segment);
+  if (!normalizedSegment) {
+    return null;
+  }
+
+  return (
+    CATEGORIES.find(
+      (category) =>
+        normalizeForCategoryMatch(category.label) === normalizedSegment ||
+        normalizeForCategoryMatch(category.id) === normalizedSegment
+    ) || null
+  );
+}
+
+function cleanTextSegment(segment) {
+  const cleaned = String(segment || '')
+    .replace(/\s+/g, ' ')
+    .replace(/\b(?:(?:de|del|por)\s+)+(?=a\b|en\b|para\b|hacia\b)/gi, '')
+    .replace(/^(?:de|del|por|en|a)\s+/i, '')
+    .replace(/\s+(?:de|del|por|en|a)$/i, '')
+    .replace(/^[\s\-:|·,.;()]+|[\s\-:|·,.;()]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return /[a-zA-ZáéíóúÁÉÍÓÚñÑüÜ]{2,}/.test(cleaned) ? cleaned : '';
+}
+
+function parseTextSegments(text) {
+  if (!text || typeof text !== 'string') {
+    return { suggestedTitle: '', suggestedCategory: null };
+  }
+
+  const trimmed = text.trim();
+  if (!trimmed) {
+    return { suggestedTitle: '', suggestedCategory: null };
+  }
+
+  const amountMatch = findAmountMatch(trimmed);
+  let candidate = trimmed;
+
+  if (amountMatch?.matchedFragment) {
+    candidate = candidate.replace(amountMatch.matchedFragment, ' ');
+  }
+
+  // Quitar fechas/horas aisladas que suelen venir en comprobantes
+  candidate = candidate.replace(DATE_OR_TIME_REGEX, ' ');
+
+  const cleanedSegments = candidate
+    .split(/\s*(?:[·|]|\r?\n)+\s*/)
+    .map(cleanTextSegment)
+    .filter(Boolean);
+
+  if (!cleanedSegments.length) {
+    return { suggestedTitle: '', suggestedCategory: null };
+  }
+
+  let detectedCategory = null;
+  const nonCategorySegments = [];
+
+  for (const segment of cleanedSegments) {
+    const matchedCategory = findCategoryForSegment(segment);
+    if (!detectedCategory && matchedCategory) {
+      detectedCategory = matchedCategory;
+      continue;
+    }
+    nonCategorySegments.push(segment);
+  }
+
+  const titleSegments = nonCategorySegments.length > 0 ? nonCategorySegments : cleanedSegments;
+  const joinedTitle = titleSegments.join(' · ').trim();
+  const suggestedTitle =
+    joinedTitle.length > MAX_SUGGESTED_TITLE_LENGTH
+      ? joinedTitle.slice(0, MAX_SUGGESTED_TITLE_LENGTH).trim()
+      : joinedTitle;
+
+  return {
+    suggestedTitle,
+    suggestedCategory: detectedCategory,
+  };
 }
 
 /**
@@ -136,49 +227,18 @@ export function parseAmountFromText(text) {
 }
 
 /**
+ * Detecta si algún segmento del texto copiado coincide con una categoría conocida.
+ */
+export function detectCategoryFromText(text) {
+  return parseTextSegments(text).suggestedCategory;
+}
+
+/**
  * Propone un nombre/descripción breve a partir del texto copiado,
- * removiendo el monto detectado y limpiando conectores sueltos.
+ * removiendo el monto detectado, conectores sueltos y la categoría si vino separada.
  */
 export function suggestTitleFromText(text) {
-  if (!text || typeof text !== 'string') {
-    return '';
-  }
-
-  const trimmed = text.trim();
-  if (!trimmed) {
-    return '';
-  }
-
-  const amountMatch = findAmountMatch(trimmed);
-  let candidate = trimmed;
-
-  if (amountMatch?.matchedFragment) {
-    candidate = candidate.replace(amountMatch.matchedFragment, ' ');
-  }
-
-  // Quitar fechas/horas aisladas que suelen venir en comprobantes
-  candidate = candidate.replace(DATE_OR_TIME_REGEX, ' ');
-
-  // Limpiar conectores que quedan huérfanos tras quitar el monto ("Transferencia de $ 3.200 a Juan")
-  candidate = candidate
-    .replace(/\s+/g, ' ')
-    .replace(/\b(?:(?:de|del|por)\s+)+(?=a\b|en\b|para\b|hacia\b)/gi, '')
-    .replace(/^(?:de|del|por|en|a)\s+/i, '')
-    .replace(/\s+(?:de|del|por|en|a)$/i, '')
-    .replace(/^[\s\-:|·,.;()]+|[\s\-:|·,.;()]+$/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-
-  // Exigir al menos 2 letras para evitar sugerir símbolos o restos numéricos sin sentido
-  if (!/[a-zA-ZáéíóúÁÉÍÓÚñÑüÜ]{2,}/.test(candidate)) {
-    return '';
-  }
-
-  if (candidate.length > MAX_SUGGESTED_TITLE_LENGTH) {
-    return candidate.slice(0, MAX_SUGGESTED_TITLE_LENGTH).trim();
-  }
-
-  return candidate;
+  return parseTextSegments(text).suggestedTitle;
 }
 
 /**

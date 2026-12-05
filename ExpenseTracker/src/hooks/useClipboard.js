@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { STORAGE_KEYS } from '../constants/storageKeys';
 import {
+  detectCategoryFromText,
   isClipboardAvailable,
   parseAmountFromText,
   readClipboardText,
@@ -78,9 +79,11 @@ export function useClipboard() {
       }
 
       const suggestedTitle = suggestTitleFromText(text);
+      const suggestedCategory = detectCategoryFromText(text);
       const detected = {
         amount,
         suggestedTitle,
+        suggestedCategory,
       };
 
       setDetectedExpense(detected);
