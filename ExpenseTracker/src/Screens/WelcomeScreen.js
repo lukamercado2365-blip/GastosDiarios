@@ -1,32 +1,41 @@
 import React from 'react';
 import { StyleSheet, Text, View, Pressable } from 'react-native';
 import { useExpenses } from '../context/ExpensesContext';
+import { useSettings } from '../context/SettingsContext';
 
 export default function WelcomeScreen({ onNavigateToExpenses, onVerGastos }) {
   const handlePress = onNavigateToExpenses || onVerGastos;
   const { expenses } = useExpenses();
+  const { theme } = useSettings();
 
   const totalAmount = expenses.reduce((total, expense) => total + (Number(expense.amount) || 0), 0);
   const totalMovements = expenses.length;
 
   return (
-    <View style={styles.container}>
-      <View style={styles.card}>
-        <Text style={styles.title}>ExpenseTracker</Text>
-        <Text style={styles.welcomeMessage}>¡Te damos la bienvenida!</Text>
-        <Text style={styles.description}>
+    <View style={[styles.container, { backgroundColor: theme.background }]}>
+      <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+        <Text style={[styles.title, { color: theme.textTitle }]}>ExpenseTracker</Text>
+        <Text style={[styles.welcomeMessage, { color: theme.accentGreen }]}>¡Te damos la bienvenida!</Text>
+        <Text style={[styles.description, { color: theme.textBody }]}>
           Registrá y controlá tus gastos diarios de forma simple.
         </Text>
 
         {totalMovements === 0 ? (
-          <View style={styles.emptyContainer}>
-            <Text style={styles.emptyText}>Todavía no registraste gastos</Text>
+          <View
+            style={[
+              styles.emptyContainer,
+              { backgroundColor: theme.surfaceMuted, borderColor: theme.borderLight },
+            ]}
+          >
+            <Text style={[styles.emptyText, { color: theme.textSubtle }]}>Todavía no registraste gastos</Text>
           </View>
         ) : (
-          <View style={styles.summaryContainer}>
-            <Text style={styles.summaryLabel}>Total registrado</Text>
-            <Text style={styles.summaryAmount}>${totalAmount.toLocaleString('es-AR')}</Text>
-            <Text style={styles.summaryMovements}>
+          <View style={[styles.summaryContainer, { backgroundColor: theme.accentGreenSoft }]}>
+            <Text style={[styles.summaryLabel, { color: theme.accentGreenText }]}>Total registrado</Text>
+            <Text style={[styles.summaryAmount, { color: theme.accentGreenText }]}>
+              ${totalAmount.toLocaleString('es-AR')}
+            </Text>
+            <Text style={[styles.summaryMovements, { color: theme.accentGreenSubtleText }]}>
               {totalMovements} {totalMovements === 1 ? 'movimiento registrado' : 'movimientos registrados'}
             </Text>
           </View>

@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useExpenses } from '../context/ExpensesContext';
+import { useSettings } from '../context/SettingsContext';
 import { getCategory } from '../data/categories';
 import { useClipboard } from '../hooks/useClipboard';
 import { getReceiptThumbnail } from '../services/cloudinary';
@@ -38,6 +39,7 @@ function formatDate(dateString) {
 
 export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditExpense }) {
   const { expenses, removeExpense } = useExpenses();
+  const { theme } = useSettings();
   const { isCopied, copyToClipboard } = useClipboard();
   const [isReceiptViewerVisible, setIsReceiptViewerVisible] = useState(false);
 
@@ -67,10 +69,10 @@ export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditE
 
   if (!expense) {
     return (
-      <SafeAreaView style={styles.safeArea}>
-        <View style={styles.card}>
-          <Text style={styles.notFoundTitle}>Gasto no encontrado</Text>
-          <Text style={styles.notFoundText}>
+      <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.backgroundAlt }]}>
+        <View style={[styles.card, { backgroundColor: theme.surface }]}>
+          <Text style={[styles.notFoundTitle, { color: theme.textPrimary }]}>Gasto no encontrado</Text>
+          <Text style={[styles.notFoundText, { color: theme.textSubtle }]}>
             No existe ningún gasto registrado con el identificador #{expenseId}.
           </Text>
           <TouchableOpacity style={styles.buttonBack} onPress={onNavigateBack}>
@@ -93,18 +95,18 @@ export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditE
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.backgroundAlt }]}>
       <ScrollView contentContainerStyle={styles.container}>
-        <View style={styles.card}>
-          <View style={styles.header}>
+        <View style={[styles.card, { backgroundColor: theme.surface }]}>
+          <View style={[styles.header, { borderBottomColor: theme.borderSubtle }]}>
             <TouchableOpacity
               style={styles.backButton}
               onPress={onNavigateBack}
               accessibilityRole="button"
               accessibilityLabel="Volver al listado"
             >
-              <Ionicons name="arrow-back" size={20} color="#2b8a3e" />
-              <Text style={styles.backButtonText}>Volver</Text>
+              <Ionicons name="arrow-back" size={20} color={theme.accentGreen} />
+              <Text style={[styles.backButtonText, { color: theme.accentGreen }]}>Volver</Text>
             </TouchableOpacity>
 
             <View style={styles.headerActions}>
@@ -115,8 +117,8 @@ export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditE
                   accessibilityRole="button"
                   accessibilityLabel="Editar gasto"
                 >
-                  <Ionicons name="create-outline" size={20} color="#2b8a3e" />
-                  <Text style={styles.editButtonText}>Editar</Text>
+                  <Ionicons name="create-outline" size={20} color={theme.accentGreen} />
+                  <Text style={[styles.editButtonText, { color: theme.accentGreen }]}>Editar</Text>
                 </TouchableOpacity>
               )}
 
@@ -126,25 +128,33 @@ export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditE
                 accessibilityRole="button"
                 accessibilityLabel="Eliminar gasto"
               >
-                <Ionicons name="trash-outline" size={20} color="#dc3545" />
-                <Text style={styles.deleteButtonText}>Eliminar</Text>
+                <Ionicons name="trash-outline" size={20} color={theme.accentRed} />
+                <Text style={[styles.deleteButtonText, { color: theme.accentRed }]}>Eliminar</Text>
               </TouchableOpacity>
             </View>
           </View>
 
           <View style={styles.section}>
-            <Text style={styles.label}>Descripción</Text>
-            <Text style={styles.title}>{itemTitle}</Text>
+            <Text style={[styles.label, { color: theme.textSubtle }]}>Descripción</Text>
+            <Text style={[styles.title, { color: theme.textPrimary }]}>{itemTitle}</Text>
           </View>
 
           <View style={styles.section}>
-            <Text style={styles.label}>Monto</Text>
-            <Text style={styles.amount}>{formatAmount(expense.amount)}</Text>
+            <Text style={[styles.label, { color: theme.textSubtle }]}>Monto</Text>
+            <Text style={[styles.amount, { color: theme.accentGreen }]}>{formatAmount(expense.amount)}</Text>
           </View>
 
           <View style={styles.section}>
-            <Text style={styles.label}>Categoría</Text>
-            <View style={[styles.categoryBadge, { backgroundColor: `${categoryInfo.color}15`, borderColor: `${categoryInfo.color}40` }]}>
+            <Text style={[styles.label, { color: theme.textSubtle }]}>Categoría</Text>
+            <View
+              style={[
+                styles.categoryBadge,
+                {
+                  backgroundColor: `${categoryInfo.color}${theme.isDark ? '26' : '15'}`,
+                  borderColor: `${categoryInfo.color}40`,
+                },
+              ]}
+            >
               <Ionicons name={categoryInfo.icon} size={18} color={categoryInfo.color} />
               <Text style={[styles.categoryText, { color: categoryInfo.color }]}>
                 {categoryInfo.label}
@@ -153,14 +163,20 @@ export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditE
           </View>
 
           <View style={styles.section}>
-            <Text style={styles.label}>Fecha</Text>
-            <Text style={styles.valueText}>{formatDate(expense.createdAt || expense.date)}</Text>
+            <Text style={[styles.label, { color: theme.textSubtle }]}>Fecha</Text>
+            <Text style={[styles.valueText, { color: theme.textPrimary }]}>{formatDate(expense.createdAt || expense.date)}</Text>
           </View>
 
           <View style={styles.section}>
-            <Text style={styles.label}>Notas</Text>
-            <View style={styles.notesBox}>
-              <Text style={expense.notes ? styles.notesText : styles.noNotesText}>
+            <Text style={[styles.label, { color: theme.textSubtle }]}>Notas</Text>
+            <View style={[styles.notesBox, { backgroundColor: theme.surfaceMuted, borderColor: theme.borderLight }]}>
+              <Text
+                style={
+                  expense.notes
+                    ? [styles.notesText, { color: theme.textBody }]
+                    : [styles.noNotesText, { color: theme.textMutedItalic }]
+                }
+              >
                 {expense.notes || 'Sin notas adicionales'}
               </Text>
             </View>
@@ -168,7 +184,7 @@ export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditE
 
           {expense.receiptUrl && (
             <View style={styles.section}>
-              <Text style={styles.label}>Comprobante</Text>
+              <Text style={[styles.label, { color: theme.textSubtle }]}>Comprobante</Text>
               <TouchableOpacity
                 onPress={() => setIsReceiptViewerVisible(true)}
                 accessibilityRole="button"
@@ -176,25 +192,37 @@ export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditE
               >
                 <Image
                   source={{ uri: getReceiptThumbnail(expense.receiptUrl, 800) }}
-                  style={styles.receiptImage}
+                  style={[styles.receiptImage, { backgroundColor: theme.surfaceSecondary }]}
                   resizeMode="contain"
                   accessibilityLabel="Comprobante del gasto"
                 />
-                <Text style={styles.receiptHint}>Tocá la imagen para verla completa</Text>
+                <Text style={[styles.receiptHint, { color: theme.textMuted }]}>Tocá la imagen para verla completa</Text>
               </TouchableOpacity>
             </View>
           )}
 
           {expense.hasPendingWrites && (
-            <View style={styles.pendingBanner}>
-              <Text style={styles.pendingBannerText}>
+            <View
+              style={[
+                styles.pendingBanner,
+                { backgroundColor: theme.bannerBg, borderColor: theme.bannerBorder },
+              ]}
+            >
+              <Text style={[styles.pendingBannerText, { color: theme.bannerText }]}>
                 ⏳ Pendiente de sincronizar (en Sync Queue local)
               </Text>
             </View>
           )}
 
           <TouchableOpacity
-            style={[styles.copySummaryButton, isCopied && styles.copySummaryButtonCopied]}
+            style={[
+              styles.copySummaryButton,
+              { backgroundColor: theme.accentBlueSoft, borderColor: theme.accentBlueBorder },
+              isCopied && [
+                styles.copySummaryButtonCopied,
+                { backgroundColor: theme.accentGreenSoft, borderColor: theme.accentGreen },
+              ],
+            ]}
             onPress={handleCopySummary}
             accessibilityRole="button"
             accessibilityLabel={isCopied ? 'Resumen copiado al portapapeles' : 'Copiar resumen del gasto'}
@@ -202,9 +230,15 @@ export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditE
             <Ionicons
               name={isCopied ? 'checkmark-circle-outline' : 'copy-outline'}
               size={18}
-              color={isCopied ? '#15803d' : '#1d4ed8'}
+              color={isCopied ? theme.accentGreen : theme.accentBlue}
             />
-            <Text style={[styles.copySummaryButtonText, isCopied && styles.copySummaryButtonTextCopied]}>
+            <Text
+              style={[
+                styles.copySummaryButtonText,
+                { color: theme.accentBlue },
+                isCopied && [styles.copySummaryButtonTextCopied, { color: theme.accentGreenText }],
+              ]}
+            >
               {isCopied ? 'Copiado' : 'Copiar resumen'}
             </Text>
           </TouchableOpacity>

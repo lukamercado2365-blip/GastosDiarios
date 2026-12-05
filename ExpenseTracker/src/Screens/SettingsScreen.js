@@ -13,10 +13,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSettings } from '../context/SettingsContext';
 
 export default function SettingsScreen({ onNavigateBack }) {
-  const { settings, setNotifications, setDarkMode } = useSettings();
+  const { settings, theme, setNotifications, setDarkMode } = useSettings();
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
       <View style={styles.container}>
         <TouchableOpacity
           style={styles.backButton}
@@ -24,33 +24,33 @@ export default function SettingsScreen({ onNavigateBack }) {
           accessibilityRole="button"
           accessibilityLabel="Volver al listado de gastos"
         >
-          <Ionicons name="arrow-back" size={20} color="#2b8a3e" />
-          <Text style={styles.backButtonText}>Volver</Text>
+          <Ionicons name="arrow-back" size={20} color={theme.accentGreen} />
+          <Text style={[styles.backButtonText, { color: theme.accentGreen }]}>Volver</Text>
         </TouchableOpacity>
 
-        <Text style={styles.title}>Ajustes</Text>
+        <Text style={[styles.title, { color: theme.textTitle }]}>Ajustes</Text>
 
-        <View style={styles.card}>
+        <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
           <View style={styles.settingRow}>
-            <Text style={styles.settingLabel}>Notificaciones</Text>
+            <Text style={[styles.settingLabel, { color: theme.textBody }]}>Notificaciones</Text>
             <Switch
               value={settings.notifications}
               onValueChange={setNotifications}
-              trackColor={{ false: '#d1d5db', true: '#8ce99a' }}
-              thumbColor={settings.notifications ? '#2b8a3e' : '#f4f3f4'}
+              trackColor={{ false: theme.switchTrackFalse, true: theme.switchTrackTrue }}
+              thumbColor={settings.notifications ? theme.accentGreen : theme.switchThumbOff}
               accessibilityLabel="Activar o desactivar notificaciones"
             />
           </View>
 
-          <View style={styles.divider} />
+          <View style={[styles.divider, { backgroundColor: theme.border }]} />
 
           <View style={styles.settingRow}>
-            <Text style={styles.settingLabel}>Modo oscuro</Text>
+            <Text style={[styles.settingLabel, { color: theme.textBody }]}>Modo oscuro</Text>
             <Switch
               value={settings.darkMode}
               onValueChange={setDarkMode}
-              trackColor={{ false: '#d1d5db', true: '#8ce99a' }}
-              thumbColor={settings.darkMode ? '#2b8a3e' : '#f4f3f4'}
+              trackColor={{ false: theme.switchTrackFalse, true: theme.switchTrackTrue }}
+              thumbColor={settings.darkMode ? theme.accentGreen : theme.switchThumbOff}
               accessibilityLabel="Activar o desactivar modo oscuro"
             />
           </View>

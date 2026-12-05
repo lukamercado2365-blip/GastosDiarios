@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { STORAGE_KEYS } from '../constants/storageKeys';
+import { getTheme } from '../constants/theme';
 
 const SettingsContext = createContext(null);
 
@@ -86,10 +87,13 @@ export function SettingsProvider({ children }) {
     setSettings((prev) => ({ ...prev, darkMode: Boolean(value) }));
   };
 
+  const theme = getTheme(settings.darkMode);
+
   return (
     <SettingsContext.Provider
       value={{
         settings,
+        theme,
         isLoaded,
         setNotifications,
         setDarkMode,
