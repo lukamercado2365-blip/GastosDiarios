@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useExpenses } from '../context/ExpensesContext';
 import CategoryBadge from '../components/CategoryBadge';
 import NewExpenseModal from '../components/NewExpenseModal';
+import { getReceiptThumbnail } from '../services/cloudinary';
 
 function formatDate(dateString) {
   if (!dateString) return 'Sin fecha';
@@ -24,6 +25,7 @@ export default function ExpenseDetailScreen() {
   const navigate = useNavigate();
   const { expenses, updateExpense, removeExpense } = useExpenses();
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [isReceiptViewerOpen, setIsReceiptViewerOpen] = useState(false);
 
   const expense = expenses.find((item) => String(item.id) === String(id));
 
@@ -241,6 +243,53 @@ export default function ExpenseDetailScreen() {
           </div>
         </div>
 
+        {expense.receiptUrl && (
+          <div>
+            <span
+              style={{
+                display: 'block',
+                fontSize: '0.8rem',
+                color: '#6c757d',
+                textTransform: 'uppercase',
+                letterSpacing: '0.5px',
+                fontWeight: '600',
+                marginBottom: '0.35rem',
+              }}
+            >
+              Comprobante
+            </span>
+            <button
+              type="button"
+              onClick={() => setIsReceiptViewerOpen(true)}
+              aria-label="Ver comprobante en tamaño completo"
+              style={{
+                display: 'block',
+                width: '100%',
+                padding: 0,
+                border: 'none',
+                background: 'none',
+                cursor: 'pointer',
+                textAlign: 'center',
+              }}
+            >
+              <img
+                src={getReceiptThumbnail(expense.receiptUrl, 800)}
+                alt={`Comprobante de ${itemTitle}`}
+                style={{
+                  width: '100%',
+                  maxHeight: '280px',
+                  objectFit: 'contain',
+                  borderRadius: '8px',
+                  backgroundColor: '#f3f4f6',
+                }}
+              />
+              <span style={{ display: 'block', marginTop: '0.35rem', fontSize: '0.78rem', color: '#6b7280' }}>
+                Tocá la imagen para verla completa
+              </span>
+            </button>
+          </div>
+        )}
+
         {expense.hasPendingWrites && (
           <div
             style={{
@@ -264,6 +313,54 @@ export default function ExpenseDetailScreen() {
         initialExpense={expense}
         onSave={(data) => updateExpense(expense.id, data)}
       />
+
+      {isReceiptViewerOpen && expense.receiptUrl && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Visor de comprobante"
+          onClick={() => setIsReceiptViewerOpen(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(0, 0, 0, 0.92)',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1rem',
+            zIndex: 1000,
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => setIsReceiptViewerOpen(false)}
+            aria-label="Cerrar comprobante"
+            style={{
+              alignSelf: 'flex-end',
+              background: 'none',
+              border: 'none',
+              color: '#ffffff',
+              fontSize: '1.5rem',
+              cursor: 'pointer',
+              padding: '0.5rem',
+            }}
+          >
+            ✕
+          </button>
+          <img
+            src={expense.receiptUrl}
+            alt={`Comprobante completo de ${itemTitle}`}
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              maxWidth: '100%',
+              maxHeight: '85vh',
+              objectFit: 'contain',
+              borderRadius: '8px',
+            }}
+          />
+        </div>
+      )}
     </div>
   );
 }

@@ -1,7 +1,7 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import NetInfo from '@react-native-community/netinfo';
 import { onAuthStateChanged, signInAnonymously } from 'firebase/auth';
 import {
-  addDoc,
   collection,
   deleteDoc,
   doc,
@@ -9,9 +9,17 @@ import {
   orderBy,
   query,
   serverTimestamp,
+  setDoc,
   updateDoc,
 } from 'firebase/firestore';
 import { auth, db, isFirebaseConfigured } from '../services/firebase';
+import { isCloudinaryConfigured, uploadReceipt } from '../services/cloudinary';
+import {
+  enqueuePendingReceiptUpload,
+  loadPendingReceiptQueue,
+  processPendingReceiptQueue,
+  removePendingReceiptUpload,
+} from '../services/receiptUploadQueue';
 
 const ExpensesContext = createContext(null);
 
@@ -40,10 +48,29 @@ function normalizeExpensePayload(data) {
 }
 
 export function ExpensesProvider({ children }) {
-  const [expenses, setExpenses] = useState([]);
+  const [rawExpenses, setRawExpenses] = useState([]);
   const [isLoaded, setIsLoaded] = useState(() => !isFirebaseConfigured || !db);
   const [userId, setUserId] = useState(null);
   const [authReady, setAuthReady] = useState(() => !isFirebaseConfigured || !auth);
+  const [pendingReceipts, setPendingReceipts] = useState([]);
+  const [isSyncingReceipts, setIsSyncingReceipts] = useState(false);
+  const userIdRef = useRef(null);
+
+  useEffect(() => {
+    userIdRef.current = userId;
+  }, [userId]);
+
+  useEffect(() => {
+    let mounted = true;
+    loadPendingReceiptQueue().then((queue) => {
+      if (mounted) {
+        setPendingReceipts(queue);
+      }
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!isFirebaseConfigured || !auth) {
@@ -73,7 +100,7 @@ export function ExpensesProvider({ children }) {
       expensesQuery,
       { includeMetadataChanges: true },
       (snapshot) => {
-        setExpenses(snapshot.docs.map((expenseDoc) => {
+        setRawExpenses(snapshot.docs.map((expenseDoc) => {
           const data = expenseDoc.data();
           return {
             ...data,
@@ -91,34 +118,131 @@ export function ExpensesProvider({ children }) {
     );
   }, [authReady, userId]);
 
-  const addExpense = async (data) => {
+  const updateExpenseReceipt = useCallback(async (id, receiptUrl, explicitUserId = undefined) => {
     if (!isFirebaseConfigured || !db) {
       console.warn('Firestore no está configurado. Verificá las variables EXPO_PUBLIC_FIREBASE_*.');
       return null;
     }
 
-    return addDoc(getExpensesCollection(userId), {
+    const targetUid = explicitUserId !== undefined ? explicitUserId : userIdRef.current;
+    return updateDoc(getExpenseDoc(targetUid, id), { receiptUrl: receiptUrl ?? null });
+  }, []);
+
+  const flushPendingReceipts = useCallback(async () => {
+    if (!isFirebaseConfigured || !db || !isCloudinaryConfigured) {
+      return { processed: 0, failed: 0, queue: pendingReceipts };
+    }
+
+    setIsSyncingReceipts(true);
+    try {
+      const result = await processPendingReceiptQueue({
+        uploadFn: uploadReceipt,
+        updateReceiptFn: (expenseId, secureUrl, queuedUid) =>
+          updateExpenseReceipt(expenseId, secureUrl, queuedUid ?? userIdRef.current),
+      });
+      setPendingReceipts(result.queue);
+      return result;
+    } finally {
+      setIsSyncingReceipts(false);
+    }
+  }, [pendingReceipts, updateExpenseReceipt]);
+
+  // Al recuperar conectividad, intentamos subir automáticamente los comprobantes pendientes en cola.
+  useEffect(() => {
+    if (!authReady || !isFirebaseConfigured || !db || !isCloudinaryConfigured) {
+      return undefined;
+    }
+
+    const handleNetworkState = (state) => {
+      const isOnline = state.isConnected !== false && state.isInternetReachable !== false;
+      if (isOnline && pendingReceipts.length > 0) {
+        flushPendingReceipts().catch((error) => {
+          console.warn('Error al vaciar cola de comprobantes offline:', error);
+        });
+      }
+    };
+
+    NetInfo.fetch().then(handleNetworkState).catch(() => {});
+    const unsubscribe = NetInfo.addEventListener(handleNetworkState);
+    return () => unsubscribe();
+  }, [authReady, flushPendingReceipts, pendingReceipts.length]);
+
+  const queueReceiptUpload = useCallback(async (expenseId, receiptFile) => {
+    const nextQueue = await enqueuePendingReceiptUpload({
+      expenseId,
+      userId: userIdRef.current,
+      uri: receiptFile?.uri,
+      name: receiptFile?.name || 'receipt.jpg',
+      type: receiptFile?.type || 'image/jpeg',
+    });
+    setPendingReceipts(nextQueue);
+    return nextQueue;
+  }, []);
+
+  const cancelPendingReceiptUpload = useCallback(async (expenseId) => {
+    const nextQueue = await removePendingReceiptUpload(expenseId);
+    setPendingReceipts(nextQueue);
+    return nextQueue;
+  }, []);
+
+  const addExpense = useCallback((data) => {
+    if (!isFirebaseConfigured || !db) {
+      console.warn('Firestore no está configurado. Verificá las variables EXPO_PUBLIC_FIREBASE_*.');
+      return { id: null, promise: Promise.resolve(null) };
+    }
+
+    const newDocRef = doc(getExpensesCollection(userIdRef.current));
+    const writePromise = setDoc(newDocRef, {
       ...normalizeExpensePayload(data),
       createdAt: serverTimestamp(),
     });
-  };
 
-  const updateExpense = async (id, data) => {
+    // Devolvemos la referencia con `.id` disponible inmediatamente (útil offline) y la promesa adjunta.
+    return {
+      id: newDocRef.id,
+      promise: writePromise,
+    };
+  }, []);
+
+  const updateExpense = useCallback(async (id, data) => {
     if (!isFirebaseConfigured || !db) {
       console.warn('Firestore no está configurado. Verificá las variables EXPO_PUBLIC_FIREBASE_*.');
       return null;
     }
 
-    return updateDoc(getExpenseDoc(userId, id), normalizeExpensePayload(data));
-  };
+    return updateDoc(getExpenseDoc(userIdRef.current, id), normalizeExpensePayload(data));
+  }, []);
 
-  const removeExpense = (id) => {
+  const removeExpense = useCallback(async (id) => {
+    await cancelPendingReceiptUpload(id);
     if (!isFirebaseConfigured || !db) {
       console.warn('Firestore no está configurado. Verificá las variables EXPO_PUBLIC_FIREBASE_*.');
       return Promise.resolve();
     }
-    return deleteDoc(getExpenseDoc(userId, id));
-  };
+    return deleteDoc(getExpenseDoc(userIdRef.current, id));
+  }, [cancelPendingReceiptUpload]);
+
+  const expenses = useMemo(() => {
+    if (pendingReceipts.length === 0) {
+      return rawExpenses;
+    }
+
+    const pendingMap = new Map(
+      pendingReceipts.map((item) => [String(item.expenseId), item])
+    );
+
+    return rawExpenses.map((expense) => {
+      const pending = pendingMap.get(String(expense.id));
+      if (!pending) {
+        return expense;
+      }
+      return {
+        ...expense,
+        hasPendingReceiptUpload: true,
+        pendingReceiptLocalUri: pending.localUri,
+      };
+    });
+  }, [rawExpenses, pendingReceipts]);
 
   return (
     <ExpensesContext.Provider
@@ -126,9 +250,15 @@ export function ExpensesProvider({ children }) {
         expenses,
         isLoaded,
         userId,
+        pendingReceiptsCount: pendingReceipts.length,
+        isSyncingReceipts,
         addExpense,
         updateExpense,
+        updateExpenseReceipt,
         removeExpense,
+        queueReceiptUpload,
+        cancelPendingReceiptUpload,
+        flushPendingReceipts,
       }}
     >
       {children}

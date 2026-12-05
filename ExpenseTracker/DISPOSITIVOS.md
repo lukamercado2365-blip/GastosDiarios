@@ -118,3 +118,43 @@ Sí podría implementarse en `expense-tracker-pwa` reutilizando las mismas funci
 | ![Aviso de sobrescritura](docs/evidencias/portapapeles-sobrescritura.jpg) | ![Formulario completado desde portapapeles](docs/evidencias/portapapeles-formulario-completado.jpg) | ![Aviso sin monto válido](docs/evidencias/portapapeles-vacio.jpg) |
 
 *(Opcional si se vuelve a reiniciar `AsyncStorage`: capturar también el modal inicial `"Acceso al portapapeles"` en `docs/evidencias/portapapeles-pre-permiso.jpg`).*
+
+---
+
+## 3. Bonus 4 (`#per-s4-us6`): Recordatorios, Cámara Guiada, Cola Offline y Visibilidad Multiplataforma
+
+### 3.1. Notificaciones para recordar registrar los gastos del día
+- **Implementación en React Native (`expo-notifications` `~57.0.26`):**
+  - Encapsulada en `src/services/notifications.js` y `src/hooks/useDailyReminder.js`, conectada al switch **Notificaciones** de `SettingsScreen.js`.
+  - Configura `Notifications.setNotificationHandler` para mostrar alertas en primer plano, crea el canal `daily-reminders` en Android y solicita el permiso **just-in-time** mediante un diálogo previo propio (**"Recordatorios diarios"**) antes de invocar `requestPermissionsAsync()`.
+  - Programa un disparador diario (`SchedulableTriggerInputTypes.DAILY`) en el horario seleccionado (`12:00`, `18:00`, `20:00`, `21:30`), más un botón **"Enviar notificación de prueba"** (`TIME_INTERVAL` de 2 segundos).
+- **Enfoque equivalente en la PWA (Push API + Service Worker) y limitaciones por plataforma:**
+  - En una PWA, las notificaciones en segundo plano dependen de la **Notifications API** + **Push API** + un **Service Worker** activo con servidor de claves **VAPID** (y requieren contexto seguro **HTTPS**).
+  - **Limitaciones clave:**
+    - **iPhone / iPad (iOS):** Safari solo habilita la Push API y `Notification` a partir de **iOS 16.4+**, y **únicamente si la PWA está instalada en la pantalla de inicio** (*Agregar a inicio*); desde una pestaña común de Safari no se muestran notificaciones push.
+    - **Android (Chrome / Edge):** soporta Push API incluso sin instalar la app, pero requiere permiso explícito otorgado tras un gesto del usuario.
+    - **React Native con Expo Go (SDK 53+/57):** las notificaciones **locales programadas** (`scheduleNotificationAsync`) funcionan directamente en Expo Go en Android e iOS, pero las notificaciones **push remotas** (FCM/APNs) requieren un *Development Build* o build nativo.
+
+### 3.2. Captura personalizada (`expo-camera`) vs. captura delegada al sistema (`expo-image-picker`)
+Se agregó el visor personalizado `TicketCameraModal` (`src/components/TicketCameraModal.js`) utilizando **`CameraView`** de `expo-camera` (`~57.0.6`) con overlay hermano (`pointerEvents="box-none"`), recuadro guía con esquinas destacadas, control de linterna y botón alternativo para pasar a la cámara del sistema:
+
+| Criterio | Cámara guiada (`expo-camera` / `getUserMedia()`) | Cámara del sistema (`expo-image-picker` / `<input capture>`) |
+| --- | --- | --- |
+| **Experiencia de usuario** | La persona nunca sale de la app y recibe un recuadro guía visual para encuadrar el ticket derecho y legible. | Sale momentáneamente a la app de cámara nativa del teléfono (familiar, pero sin guía visual para tickets). |
+| **Control de interfaz** | Total: máscara oscura, marco de encuadre, mensajes guía y botón rápido de linterna. | Ninguno sobre el visor; solo se recibe la foto final al confirmar. |
+| **Calidad / Procesado** | Depende de los parámetros de `CameraView` (`takePictureAsync`); en algunos equipos Android puede variar frente al HDR/enfoque nativo del fabricante. | Aprovecha 100% el posprocesamiento HDR, estabilización y enfoque del fabricante. |
+| **Complejidad técnica** | Mayor: exige manejar ciclo de vida del modal, estado de cámara, linterna y evitar anidar hijos dentro de `CameraView` en SDK 57. | Menor: pocas líneas y menos fallos específicos entre dispositivos. |
+
+> En ambas opciones la foto capturada pasa por `optimizeReceiptImage()` (`expo-image-manipulator`) antes de previsualizarse o subirse.
+
+### 3.3. Cola de subida offline de comprobantes (`receiptUploadQueue.js`)
+Para no perder comprobantes cuando se carga o edita un gasto sin internet:
+1. En `ExpenseContext` (`addExpense`), se genera primero la referencia `doc(collection)` con `setDoc(...)` para disponer del `expenseId` de forma inmediata incluso sin conexión.
+2. Si `NetInfo` detecta que el dispositivo está offline (o si `uploadReceipt()` falla por red), `ExpenseFormScreen` o `ExpenseDetailScreen` ofrecen/guardan el gasto con `receiptUrl: null` y llaman a `enqueuePendingReceiptUpload()` (`src/services/receiptUploadQueue.js`).
+3. `persistReceiptFileLocally()` copia la imagen optimizada a `Paths.document/pending-receipts/` (almacenamiento persistente de la app, no caché temporal) y guarda la cola en `AsyncStorage` (`@expensetracker/pending_receipt_uploads`). *(En la PWA el equivalente sería guardar el `Blob` en `IndexedDB`)*.
+4. Tanto en el listado (`App.js`) como en el detalle (`ExpenseDetailScreen.js`), la app muestra la miniatura local con la etiqueta **"Comprobante en cola offline"**.
+5. Al reconectar (`NetInfo.addEventListener`), `ExpensesContext` dispara automáticamente `processPendingReceiptQueue()`: sube cada imagen pendiente a Cloudinary, actualiza el campo `receiptUrl` del documento en Firestore mediante `updateDoc()` y limpia la entrada y el archivo local.
+
+### 3.4. Cambiar o quitar comprobantes desde el detalle y visualización en la PWA
+- **En React Native (`ExpenseDetailScreen.js`):** cualquier gasto permite **Agregar**, **Cambiar** (cámara guiada, cámara del sistema o galería) o **Quitar** su comprobante desde la pantalla de detalle usando `updateDoc()` (`updateExpenseReceipt`) o encolando offline si no hay red.
+- **En la PWA (`expense-tracker-pwa`):** dado que ambos proyectos leen la misma colección de Cloud Firestore, `ExpenseCard.jsx` muestra la miniatura (`w_200,q_auto`) y `ExpenseDetailScreen.jsx` muestra el comprobante (`w_800,q_auto`) con visor a pantalla completa al tocarlo, preservando `receiptUrl` al editar gastos desde la web (`ExpensesContext.jsx`).
