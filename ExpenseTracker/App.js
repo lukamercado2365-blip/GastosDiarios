@@ -35,7 +35,7 @@ function ExpenseTrackerContent() {
   const [editingExpense, setEditingExpense] = useState(null);
   const [isOffline, setIsOffline] = useState(false);
   const { expenses, isLoaded: isExpensesLoaded, removeExpense } = useExpenses();
-  const { isLoaded: isSettingsLoaded } = useSettings();
+  const { isLoaded: isSettingsLoaded, theme } = useSettings();
   const isLoaded = isExpensesLoaded && isSettingsLoaded;
 
   useEffect(() => {
@@ -83,23 +83,23 @@ function ExpenseTrackerContent() {
     const itemTitle = item.title || item.description || 'Sin título';
 
     return (
-      <View style={styles.itemCard}>
+      <View style={[styles.itemCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
         <TouchableOpacity
           style={styles.expenseDescription}
           onPress={() => handleOpenDetail(item.id)}
           accessibilityRole="button"
           accessibilityLabel={`Ver detalle de ${itemTitle}`}
         >
-          <Text style={styles.description}>{itemTitle}</Text>
+          <Text style={[styles.description, { color: theme.textBody }]}>{itemTitle}</Text>
           {item.receiptUrl && (
             <View style={styles.receiptIndicator}>
               <Image
                 source={{ uri: getReceiptThumbnail(item.receiptUrl, 200) }}
-                style={styles.receiptThumbnail}
+                style={[styles.receiptThumbnail, { backgroundColor: theme.surfaceImage }]}
                 resizeMode="cover"
                 accessibilityLabel={`Miniatura del comprobante de ${itemTitle}`}
               />
-              <Text style={styles.receiptIndicatorText}>Comprobante adjunto</Text>
+              <Text style={[styles.receiptIndicatorText, { color: theme.textSecondary }]}>Comprobante adjunto</Text>
             </View>
           )}
           <View style={styles.categoryLabel}>
@@ -110,14 +110,14 @@ function ExpenseTrackerContent() {
           </View>
           {item.hasPendingWrites && (
             <View style={styles.pendingRow}>
-              <Ionicons name="cloud-upload-outline" size={14} color="#d97706" />
-              <Text style={styles.pendingText}>Pendiente de sincronizar</Text>
+              <Ionicons name="cloud-upload-outline" size={14} color={theme.pendingText} />
+              <Text style={[styles.pendingText, { color: theme.pendingText }]}>Pendiente de sincronizar</Text>
             </View>
           )}
         </TouchableOpacity>
         <View style={styles.amountContainer}>
           <TouchableOpacity onPress={() => handleOpenDetail(item.id)}>
-            <Text style={styles.amount}>{formatAmount(item.amount)}</Text>
+            <Text style={[styles.amount, { color: theme.accentGreen }]}>{formatAmount(item.amount)}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.deleteButton}
@@ -125,7 +125,7 @@ function ExpenseTrackerContent() {
             accessibilityRole="button"
             accessibilityLabel={`Eliminar gasto ${itemTitle}`}
           >
-            <Ionicons name="trash-outline" size={18} color="#dc3545" />
+            <Ionicons name="trash-outline" size={18} color={theme.accentRed} />
           </TouchableOpacity>
         </View>
       </View>
@@ -136,22 +136,28 @@ function ExpenseTrackerContent() {
 
   if (!isLoaded) {
     return (
-      <SafeAreaView style={styles.safeArea}>
-        <StatusBar style="dark" />
+      <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
+        <StatusBar style={theme.statusBarStyle} />
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#2b8a3e" />
+          <ActivityIndicator size="large" color={theme.accentGreen} />
         </View>
       </SafeAreaView>
     );
   }
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar style="dark" />
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
+      <StatusBar style={theme.statusBarStyle} />
       {isOffline && (
-        <View style={styles.offlineBanner} accessibilityLiveRegion="polite">
-          <Ionicons name="cloud-offline-outline" size={16} color="#92400e" />
-          <Text style={styles.offlineBannerText}>Sin conexión</Text>
+        <View
+          style={[
+            styles.offlineBanner,
+            { backgroundColor: theme.bannerBg, borderBottomColor: theme.bannerBorder },
+          ]}
+          accessibilityLiveRegion="polite"
+        >
+          <Ionicons name="cloud-offline-outline" size={16} color={theme.bannerText} />
+          <Text style={[styles.offlineBannerText, { color: theme.bannerText }]}>Sin conexión</Text>
         </View>
       )}
       {currentScreen === 'welcome' ? (
@@ -179,14 +185,14 @@ function ExpenseTrackerContent() {
       ) : (
         <View style={styles.container}>
           <View style={styles.headerRow}>
-            <Text style={styles.title}>Listado de Gastos</Text>
+            <Text style={[styles.title, { color: theme.textTitle }]}>Listado de Gastos</Text>
             <TouchableOpacity
               style={styles.settingsButton}
               onPress={() => setCurrentScreen('settings')}
               accessibilityRole="button"
               accessibilityLabel="Ir a Ajustes"
             >
-              <Ionicons name="settings-outline" size={24} color="#333333" />
+              <Ionicons name="settings-outline" size={24} color={theme.textTitle} />
             </TouchableOpacity>
           </View>
           <TouchableOpacity
@@ -201,10 +207,10 @@ function ExpenseTrackerContent() {
           </TouchableOpacity>
 
           {expenses.length === 0 ? (
-            <View style={styles.emptyContainer}>
-              <Ionicons name="receipt-outline" size={48} color="#9ca3af" />
-              <Text style={styles.emptyTitle}>Todavía no registraste gastos</Text>
-              <Text style={styles.emptySubtitle}>Presioná &quot;Cargar gasto&quot; para registrar el primero.</Text>
+            <View style={[styles.emptyContainer, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+              <Ionicons name="receipt-outline" size={48} color={theme.disabledText} />
+              <Text style={[styles.emptyTitle, { color: theme.textPrimary }]}>Todavía no registraste gastos</Text>
+              <Text style={[styles.emptySubtitle, { color: theme.textMuted }]}>Presioná &quot;Cargar gasto&quot; para registrar el primero.</Text>
             </View>
           ) : (
             <FlatList
@@ -213,9 +219,9 @@ function ExpenseTrackerContent() {
               renderItem={renderItem}
               contentContainerStyle={styles.listContainer}
               ListFooterComponent={(
-                <View style={styles.totalCard}>
-                  <Text style={styles.totalLabel}>Total de gastos</Text>
-                  <Text style={styles.totalAmount}>{formatAmount(totalAmount)}</Text>
+                <View style={[styles.totalCard, { backgroundColor: theme.accentGreenSoft }]}>
+                  <Text style={[styles.totalLabel, { color: theme.accentGreenText }]}>Total de gastos</Text>
+                  <Text style={[styles.totalAmount, { color: theme.accentGreenText }]}>{formatAmount(totalAmount)}</Text>
                 </View>
               )}
             />

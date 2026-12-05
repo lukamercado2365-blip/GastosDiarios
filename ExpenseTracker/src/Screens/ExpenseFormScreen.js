@@ -18,6 +18,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { CATEGORIES, getCategory } from '../data/categories';
 import { useExpenses } from '../context/ExpensesContext';
+import { useSettings } from '../context/SettingsContext';
 import { useClipboard } from '../hooks/useClipboard';
 import { useReceiptPicker } from '../hooks/useReceiptPicker';
 import { uploadReceipt } from '../services/cloudinary';
@@ -25,6 +26,7 @@ import { formatFileSize } from '../services/receiptImage';
 
 export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense = null }) {
   const { addExpense, updateExpense } = useExpenses();
+  const { theme } = useSettings();
   const {
     isAvailable: isClipboardAvailable,
     isReading: isReadingClipboard,
@@ -189,30 +191,34 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.backgroundAlt }]}>
       <KeyboardAvoidingView
         style={styles.keyboardContainer}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView contentContainerStyle={styles.scrollContainer} keyboardShouldPersistTaps="handled">
-          <View style={styles.card}>
+          <View style={[styles.card, { backgroundColor: theme.surface }]}>
             <TouchableOpacity
               style={styles.backButton}
               onPress={onNavigateToExpenses}
               accessibilityRole="button"
               accessibilityLabel="Volver al listado de gastos"
             >
-              <Ionicons name="arrow-back" size={20} color="#2b8a3e" />
-              <Text style={styles.backButtonText}>Volver al listado</Text>
+              <Ionicons name="arrow-back" size={20} color={theme.accentGreen} />
+              <Text style={[styles.backButtonText, { color: theme.accentGreen }]}>Volver al listado</Text>
             </TouchableOpacity>
 
-            <Text style={styles.title}>{isEditing ? 'Editar Gasto' : 'Cargar Gasto'}</Text>
+            <Text style={[styles.title, { color: theme.textPrimary }]}>{isEditing ? 'Editar Gasto' : 'Cargar Gasto'}</Text>
 
             <View style={styles.clipboardSection}>
               <TouchableOpacity
                 style={[
                   styles.clipboardButton,
-                  (!isClipboardAvailable || isReadingClipboard || isSaving) && styles.clipboardButtonDisabled,
+                  { backgroundColor: theme.accentBlueSoft, borderColor: theme.accentBlueBorder },
+                  (!isClipboardAvailable || isReadingClipboard || isSaving) && [
+                    styles.clipboardButtonDisabled,
+                    { backgroundColor: theme.disabledBg, borderColor: theme.disabledBorder },
+                  ],
                 ]}
                 onPress={pasteFromClipboard}
                 disabled={!isClipboardAvailable || isReadingClipboard || isSaving}
@@ -220,18 +226,19 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
                 accessibilityLabel="Pegar desde el portapapeles"
               >
                 {isReadingClipboard ? (
-                  <ActivityIndicator size="small" color="#1d4ed8" />
+                  <ActivityIndicator size="small" color={theme.accentBlue} />
                 ) : (
                   <Ionicons
                     name="clipboard-outline"
                     size={18}
-                    color={isClipboardAvailable ? '#1d4ed8' : '#9ca3af'}
+                    color={isClipboardAvailable ? theme.accentBlue : theme.disabledText}
                   />
                 )}
                 <Text
                   style={[
                     styles.clipboardButtonText,
-                    !isClipboardAvailable && styles.clipboardButtonTextDisabled,
+                    { color: theme.accentBlue },
+                    !isClipboardAvailable && [styles.clipboardButtonTextDisabled, { color: theme.disabledText }],
                   ]}
                 >
                   {isReadingClipboard ? 'Leyendo portapapeles…' : 'Pegar desde el portapapeles'}
@@ -239,19 +246,32 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
               </TouchableOpacity>
 
               {clipboardError ? (
-                <View style={styles.clipboardFeedbackBox} accessibilityLiveRegion="polite">
-                  <Ionicons name="information-circle-outline" size={18} color="#92400e" />
-                  <Text style={styles.clipboardFeedbackText}>{clipboardError}</Text>
+                <View
+                  style={[
+                    styles.clipboardFeedbackBox,
+                    { backgroundColor: theme.bannerBg, borderColor: theme.bannerBorder },
+                  ]}
+                  accessibilityLiveRegion="polite"
+                >
+                  <Ionicons name="information-circle-outline" size={18} color={theme.bannerText} />
+                  <Text style={[styles.clipboardFeedbackText, { color: theme.bannerText }]}>{clipboardError}</Text>
                 </View>
               ) : null}
             </View>
 
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>Nombre del gasto</Text>
+              <Text style={[styles.label, { color: theme.textSecondary }]}>Nombre del gasto</Text>
               <TextInput
-                style={styles.input}
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: theme.surfaceSubtle,
+                    borderColor: theme.borderInput,
+                    color: theme.textPrimary,
+                  },
+                ]}
                 placeholder="Ej. Almuerzo"
-                placeholderTextColor="#888"
+                placeholderTextColor={theme.placeholder}
                 value={nombre}
                 onChangeText={setNombre}
                 accessibilityLabel="Nombre del gasto"
@@ -259,11 +279,18 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
             </View>
 
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>Monto</Text>
+              <Text style={[styles.label, { color: theme.textSecondary }]}>Monto</Text>
               <TextInput
-                style={styles.input}
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: theme.surfaceSubtle,
+                    borderColor: theme.borderInput,
+                    color: theme.textPrimary,
+                  },
+                ]}
                 placeholder="Ej. 1500"
-                placeholderTextColor="#888"
+                placeholderTextColor={theme.placeholder}
                 value={monto}
                 onChangeText={setMonto}
                 keyboardType="decimal-pad"
@@ -272,9 +299,12 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
             </View>
 
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>Categoría</Text>
+              <Text style={[styles.label, { color: theme.textSecondary }]}>Categoría</Text>
               <TouchableOpacity
-                style={styles.categorySelector}
+                style={[
+                  styles.categorySelector,
+                  { backgroundColor: theme.surfaceSubtle, borderColor: theme.borderInput },
+                ]}
                 onPress={() => setCategoryMenuVisible(true)}
                 accessibilityRole="button"
                 accessibilityLabel={categoria ? `Categoría: ${categoria.label}` : 'Elegir categoría'}
@@ -282,21 +312,28 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
                 {categoria ? (
                   <View style={styles.categoryValue}>
                     <Ionicons name={categoria.icon} size={20} color={categoria.color} />
-                    <Text style={styles.categoryValueText}>{categoria.label}</Text>
+                    <Text style={[styles.categoryValueText, { color: theme.textPrimary }]}>{categoria.label}</Text>
                   </View>
                 ) : (
-                  <Text style={styles.placeholderText}>Seleccioná una categoría</Text>
+                  <Text style={[styles.placeholderText, { color: theme.placeholder }]}>Seleccioná una categoría</Text>
                 )}
-                <Ionicons name="chevron-down" size={20} color="#687078" />
+                <Ionicons name="chevron-down" size={20} color={theme.textSlate} />
               </TouchableOpacity>
             </View>
 
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>Notas (opcional)</Text>
+              <Text style={[styles.label, { color: theme.textSecondary }]}>Notas (opcional)</Text>
               <TextInput
-                style={styles.input}
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: theme.surfaceSubtle,
+                    borderColor: theme.borderInput,
+                    color: theme.textPrimary,
+                  },
+                ]}
                 placeholder="Ej. Compra semanal"
-                placeholderTextColor="#888"
+                placeholderTextColor={theme.placeholder}
                 value={notes}
                 onChangeText={setNotes}
                 accessibilityLabel="Notas del gasto"
@@ -304,22 +341,32 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
             </View>
 
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>Comprobante (opcional)</Text>
+              <Text style={[styles.label, { color: theme.textSecondary }]}>Comprobante (opcional)</Text>
 
               {isProcessingReceipt ? (
-                <View style={styles.processingBox}>
-                  <ActivityIndicator size="small" color="#2b8a3e" />
-                  <Text style={styles.processingText}>Optimizando comprobante...</Text>
+                <View
+                  style={[
+                    styles.processingBox,
+                    { backgroundColor: theme.surfaceSubtle, borderColor: theme.border },
+                  ]}
+                >
+                  <ActivityIndicator size="small" color={theme.accentGreen} />
+                  <Text style={[styles.processingText, { color: theme.textSecondary }]}>Optimizando comprobante...</Text>
                 </View>
               ) : receipt ? (
-                <View style={styles.previewBox}>
+                <View
+                  style={[
+                    styles.previewBox,
+                    { backgroundColor: theme.surfaceSubtle, borderColor: theme.borderInput },
+                  ]}
+                >
                   <Image
                     source={{ uri: receipt.uri }}
-                    style={styles.receiptPreview}
+                    style={[styles.receiptPreview, { backgroundColor: theme.surfaceImage }]}
                     resizeMode="cover"
                     accessibilityLabel="Vista previa del comprobante"
                   />
-                  <Text style={styles.receiptMetaText}>
+                  <Text style={[styles.receiptMetaText, { color: theme.textSecondary }]}>
                     {receipt.width} × {receipt.height} px
                     {originalSizeLabel && optimizedSizeLabel
                       ? ` · Original: ${originalSizeLabel} → Optimizada: ${optimizedSizeLabel}`
@@ -329,43 +376,57 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
                   </Text>
                   <View style={styles.previewActionsRow}>
                     <TouchableOpacity
-                      style={[styles.previewActionButton, styles.retakeButton]}
+                      style={[
+                        styles.previewActionButton,
+                        styles.retakeButton,
+                        { backgroundColor: theme.accentBlueSoft, borderColor: theme.accentBlueBorder },
+                      ]}
                       onPress={handleCameraPress}
                       accessibilityRole="button"
                       accessibilityLabel="Volver a tomar foto del comprobante"
                     >
-                      <Ionicons name="camera-outline" size={16} color="#1d4ed8" />
-                      <Text style={styles.retakeButtonText}>Volver a tomar</Text>
+                      <Ionicons name="camera-outline" size={16} color={theme.accentBlue} />
+                      <Text style={[styles.retakeButtonText, { color: theme.accentBlue }]}>Volver a tomar</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
-                      style={[styles.previewActionButton, styles.removePhotoButton]}
+                      style={[
+                        styles.previewActionButton,
+                        styles.removePhotoButton,
+                        { backgroundColor: theme.accentRedSoft, borderColor: theme.accentRedBorder },
+                      ]}
                       onPress={clearReceipt}
                       accessibilityRole="button"
                       accessibilityLabel="Quitar foto del comprobante"
                     >
-                      <Ionicons name="trash-outline" size={16} color="#dc2626" />
-                      <Text style={styles.removePhotoButtonText}>Quitar foto</Text>
+                      <Ionicons name="trash-outline" size={16} color={theme.accentRedText} />
+                      <Text style={[styles.removePhotoButtonText, { color: theme.accentRedText }]}>Quitar foto</Text>
                     </TouchableOpacity>
                   </View>
                 </View>
               ) : (
                 <View style={styles.receiptButtonsContainer}>
                   <TouchableOpacity
-                    style={styles.cameraButton}
+                    style={[
+                      styles.cameraButton,
+                      { backgroundColor: theme.accentGreenSoft, borderColor: theme.accentGreen },
+                    ]}
                     onPress={handleCameraPress}
                     accessibilityRole="button"
                     accessibilityLabel="Fotografiar comprobante"
                   >
-                    <Text style={styles.cameraButtonText}>📷 Fotografiar comprobante</Text>
+                    <Text style={[styles.cameraButtonText, { color: theme.accentGreenText }]}>📷 Fotografiar comprobante</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
-                    style={styles.galleryButton}
+                    style={[
+                      styles.galleryButton,
+                      { backgroundColor: theme.surfaceSecondary, borderColor: theme.borderInput },
+                    ]}
                     onPress={handleGalleryPress}
                     accessibilityRole="button"
                     accessibilityLabel="Elegir de la galería"
                   >
-                    <Ionicons name="images-outline" size={18} color="#374151" />
-                    <Text style={styles.galleryButtonText}>Elegir de la galería</Text>
+                    <Ionicons name="images-outline" size={18} color={theme.textSecondary} />
+                    <Text style={[styles.galleryButtonText, { color: theme.textSecondary }]}>Elegir de la galería</Text>
                   </TouchableOpacity>
                 </View>
               )}
@@ -393,8 +454,11 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
         onRequestClose={() => setCategoryMenuVisible(false)}
       >
         <Pressable style={styles.modalBackdrop} onPress={() => setCategoryMenuVisible(false)}>
-          <Pressable style={styles.categoryMenu} onPress={(event) => event.stopPropagation()}>
-            <Text style={styles.menuTitle}>Elegí una categoría</Text>
+          <Pressable
+            style={[styles.categoryMenu, { backgroundColor: theme.surface }]}
+            onPress={(event) => event.stopPropagation()}
+          >
+            <Text style={[styles.menuTitle, { color: theme.textPrimary }]}>Elegí una categoría</Text>
             <ScrollView>
               {CATEGORIES.map((option) => (
                 <TouchableOpacity
@@ -408,7 +472,7 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
                   <View style={[styles.categoryIcon, { backgroundColor: `${option.color}20` }]}>
                     <Ionicons name={option.icon} size={20} color={option.color} />
                   </View>
-                  <Text style={styles.categoryOptionText}>{option.label}</Text>
+                  <Text style={[styles.categoryOptionText, { color: theme.textBody }]}>{option.label}</Text>
                 </TouchableOpacity>
               ))}
             </ScrollView>
@@ -423,15 +487,18 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
         onRequestClose={dismissPrePermission}
       >
         <Pressable style={styles.modalBackdrop} onPress={dismissPrePermission}>
-          <Pressable style={styles.permissionDialog} onPress={(event) => event.stopPropagation()}>
-            <View style={styles.permissionIconBadge}>
-              <Ionicons name="camera-outline" size={28} color="#2b8a3e" />
+          <Pressable
+            style={[styles.permissionDialog, { backgroundColor: theme.surface }]}
+            onPress={(event) => event.stopPropagation()}
+          >
+            <View style={[styles.permissionIconBadge, { backgroundColor: theme.accentGreenSoft }]}>
+              <Ionicons name="camera-outline" size={28} color={theme.accentGreen} />
             </View>
-            <Text style={styles.permissionTitle}>Acceso a la cámara</Text>
-            <Text style={styles.permissionBody}>
+            <Text style={[styles.permissionTitle, { color: theme.textPrimary }]}>Acceso a la cámara</Text>
+            <Text style={[styles.permissionBody, { color: theme.textSecondary }]}>
               Necesitamos usar la cámara para fotografiar el ticket o comprobante de tu gasto. La imagen se optimiza en tu teléfono antes de guardarse.
             </Text>
-            <Text style={styles.permissionNote}>
+            <Text style={[styles.permissionNote, { color: theme.textMuted }]}>
               Si preferís no dar permiso, podés elegir una foto de la galería o cargar el gasto sin comprobante.
             </Text>
             <TouchableOpacity
@@ -443,12 +510,12 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
               <Text style={styles.permissionPrimaryButtonText}>Continuar</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={styles.permissionSecondaryButton}
+              style={[styles.permissionSecondaryButton, { backgroundColor: theme.surfaceSecondary }]}
               onPress={switchToGalleryFromPrePermission}
               accessibilityRole="button"
               accessibilityLabel="Elegir de la galería"
             >
-              <Text style={styles.permissionSecondaryButtonText}>Elegir de la galería</Text>
+              <Text style={[styles.permissionSecondaryButtonText, { color: theme.textPrimary }]}>Elegir de la galería</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.permissionCancelButton}
@@ -456,7 +523,7 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
               accessibilityRole="button"
               accessibilityLabel="Cancelar"
             >
-              <Text style={styles.permissionCancelButtonText}>Ahora no</Text>
+              <Text style={[styles.permissionCancelButtonText, { color: theme.textMuted }]}>Ahora no</Text>
             </TouchableOpacity>
           </Pressable>
         </Pressable>
@@ -469,15 +536,24 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
         onRequestClose={dismissClipboardPrePermission}
       >
         <Pressable style={styles.modalBackdrop} onPress={dismissClipboardPrePermission}>
-          <Pressable style={styles.permissionDialog} onPress={(event) => event.stopPropagation()}>
-            <View style={[styles.permissionIconBadge, styles.clipboardIconBadge]}>
-              <Ionicons name="clipboard-outline" size={28} color="#1d4ed8" />
+          <Pressable
+            style={[styles.permissionDialog, { backgroundColor: theme.surface }]}
+            onPress={(event) => event.stopPropagation()}
+          >
+            <View
+              style={[
+                styles.permissionIconBadge,
+                styles.clipboardIconBadge,
+                { backgroundColor: theme.accentBlueSoft },
+              ]}
+            >
+              <Ionicons name="clipboard-outline" size={28} color={theme.accentBlue} />
             </View>
-            <Text style={styles.permissionTitle}>Acceso al portapapeles</Text>
-            <Text style={styles.permissionBody}>
+            <Text style={[styles.permissionTitle, { color: theme.textPrimary }]}>Acceso al portapapeles</Text>
+            <Text style={[styles.permissionBody, { color: theme.textSecondary }]}>
               Vamos a leer el texto que copiaste para detectar el monto y sugerir el nombre del gasto automáticamente.
             </Text>
-            <Text style={styles.permissionNote}>
+            <Text style={[styles.permissionNote, { color: theme.textMuted }]}>
               Solo leemos el portapapeles cuando tocás este botón y nunca completamos los campos sin tu confirmación previa. En iOS o la web el sistema puede mostrarte un aviso de permiso.
             </Text>
             <TouchableOpacity
@@ -494,7 +570,7 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
               accessibilityRole="button"
               accessibilityLabel="Cancelar lectura del portapapeles"
             >
-              <Text style={styles.permissionCancelButtonText}>Ahora no</Text>
+              <Text style={[styles.permissionCancelButtonText, { color: theme.textMuted }]}>Ahora no</Text>
             </TouchableOpacity>
           </Pressable>
         </Pressable>
@@ -507,32 +583,46 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
         onRequestClose={cancelDetectedExpense}
       >
         <Pressable style={styles.modalBackdrop} onPress={cancelDetectedExpense}>
-          <Pressable style={styles.permissionDialog} onPress={(event) => event.stopPropagation()}>
-            <View style={[styles.permissionIconBadge, styles.clipboardIconBadge]}>
-              <Ionicons name="checkmark-done-outline" size={28} color="#1d4ed8" />
+          <Pressable
+            style={[styles.permissionDialog, { backgroundColor: theme.surface }]}
+            onPress={(event) => event.stopPropagation()}
+          >
+            <View
+              style={[
+                styles.permissionIconBadge,
+                styles.clipboardIconBadge,
+                { backgroundColor: theme.accentBlueSoft },
+              ]}
+            >
+              <Ionicons name="checkmark-done-outline" size={28} color={theme.accentBlue} />
             </View>
-            <Text style={styles.permissionTitle}>¿Completar con lo detectado?</Text>
-            <Text style={styles.permissionBody}>
+            <Text style={[styles.permissionTitle, { color: theme.textPrimary }]}>¿Completar con lo detectado?</Text>
+            <Text style={[styles.permissionBody, { color: theme.textSecondary }]}>
               Revisá los datos encontrados en tu portapapeles antes de cargarlos en el formulario:
             </Text>
 
-            <View style={styles.detectedPreviewBox}>
+            <View
+              style={[
+                styles.detectedPreviewBox,
+                { backgroundColor: theme.surfaceMuted, borderColor: theme.borderSlate },
+              ]}
+            >
               <View style={styles.detectedRow}>
-                <Text style={styles.detectedLabel}>Monto detectado</Text>
-                <Text style={styles.detectedAmountValue}>
+                <Text style={[styles.detectedLabel, { color: theme.textSlate }]}>Monto detectado</Text>
+                <Text style={[styles.detectedAmountValue, { color: theme.accentGreen }]}>
                   {detectedExpense ? `$${detectedExpense.amount.toLocaleString('es-AR')}` : ''}
                 </Text>
               </View>
               <View style={styles.detectedRow}>
-                <Text style={styles.detectedLabel}>Nombre sugerido</Text>
-                <Text style={styles.detectedTitleValue}>
+                <Text style={[styles.detectedLabel, { color: theme.textSlate }]}>Nombre sugerido</Text>
+                <Text style={[styles.detectedTitleValue, { color: theme.textPrimary }]}>
                   {detectedExpense?.suggestedTitle || 'Sin descripción (solo se completará el monto)'}
                 </Text>
               </View>
               {detectedExpense?.suggestedCategory ? (
                 <View style={styles.detectedRow}>
-                  <Text style={styles.detectedLabel}>Categoría detectada</Text>
-                  <Text style={styles.detectedTitleValue}>
+                  <Text style={[styles.detectedLabel, { color: theme.textSlate }]}>Categoría detectada</Text>
+                  <Text style={[styles.detectedTitleValue, { color: theme.textPrimary }]}>
                     {detectedExpense.suggestedCategory.label}
                   </Text>
                 </View>
@@ -540,9 +630,14 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
             </View>
 
             {hasOverwriteWarning ? (
-              <View style={styles.overwriteWarningBox}>
-                <Ionicons name="warning-outline" size={18} color="#b45309" />
-                <Text style={styles.overwriteWarningText}>
+              <View
+                style={[
+                  styles.overwriteWarningBox,
+                  { backgroundColor: theme.bannerBg, borderColor: theme.bannerBorder },
+                ]}
+              >
+                <Ionicons name="warning-outline" size={18} color={theme.bannerIcon} />
+                <Text style={[styles.overwriteWarningText, { color: theme.bannerText }]}>
                   Ya tenés datos escritos en {overwrittenFieldsLabel}. Si aceptás, se reemplazarán por estos valores.
                 </Text>
               </View>
@@ -564,7 +659,7 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
               accessibilityRole="button"
               accessibilityLabel="Cancelar y dejar el formulario como estaba"
             >
-              <Text style={styles.permissionCancelButtonText}>Cancelar</Text>
+              <Text style={[styles.permissionCancelButtonText, { color: theme.textMuted }]}>Cancelar</Text>
             </TouchableOpacity>
           </Pressable>
         </Pressable>
