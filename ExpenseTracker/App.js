@@ -95,9 +95,10 @@ function ExpenseTrackerContent() {
             <View style={styles.receiptIndicator}>
               <Image
                 source={{
-                  uri: item.receiptUrl
-                    ? getReceiptThumbnail(item.receiptUrl, 200)
-                    : item.pendingReceiptLocalUri,
+                  uri:
+                    item.hasPendingReceiptUpload && item.pendingReceiptLocalUri
+                      ? item.pendingReceiptLocalUri
+                      : getReceiptThumbnail(item.receiptUrl, 200),
                 }}
                 style={[styles.receiptThumbnail, { backgroundColor: theme.surfaceImage }]}
                 resizeMode="cover"

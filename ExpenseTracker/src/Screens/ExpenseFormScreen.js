@@ -404,7 +404,7 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
                   <Image
                     source={{ uri: receipt.uri }}
                     style={[styles.receiptPreview, { backgroundColor: theme.surfaceImage }]}
-                    resizeMode="cover"
+                    resizeMode="contain"
                     accessibilityLabel="Vista previa del comprobante"
                   />
                   <Text style={[styles.receiptMetaText, { color: theme.textSecondary }]}>

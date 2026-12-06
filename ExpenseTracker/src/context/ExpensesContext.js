@@ -53,20 +53,34 @@ export function ExpensesProvider({ children }) {
   const [userId, setUserId] = useState(null);
   const [authReady, setAuthReady] = useState(() => !isFirebaseConfigured || !auth);
   const [pendingReceipts, setPendingReceipts] = useState([]);
+  const [isQueueLoaded, setIsQueueLoaded] = useState(false);
   const [isSyncingReceipts, setIsSyncingReceipts] = useState(false);
   const userIdRef = useRef(null);
+  const pendingReceiptsRef = useRef([]);
 
   useEffect(() => {
     userIdRef.current = userId;
   }, [userId]);
 
   useEffect(() => {
+    pendingReceiptsRef.current = pendingReceipts;
+  }, [pendingReceipts]);
+
+  useEffect(() => {
     let mounted = true;
-    loadPendingReceiptQueue().then((queue) => {
-      if (mounted) {
-        setPendingReceipts(queue);
-      }
-    });
+    loadPendingReceiptQueue()
+      .then((queue) => {
+        if (mounted) {
+          pendingReceiptsRef.current = queue;
+          setPendingReceipts(queue);
+          setIsQueueLoaded(true);
+        }
+      })
+      .catch(() => {
+        if (mounted) {
+          setIsQueueLoaded(true);
+        }
+      });
     return () => {
       mounted = false;
     };
@@ -130,7 +144,7 @@ export function ExpensesProvider({ children }) {
 
   const flushPendingReceipts = useCallback(async () => {
     if (!isFirebaseConfigured || !db || !isCloudinaryConfigured) {
-      return { processed: 0, failed: 0, queue: pendingReceipts };
+      return { processed: 0, failed: 0, queue: pendingReceiptsRef.current };
     }
 
     setIsSyncingReceipts(true);
@@ -140,22 +154,30 @@ export function ExpensesProvider({ children }) {
         updateReceiptFn: (expenseId, secureUrl, queuedUid) =>
           updateExpenseReceipt(expenseId, secureUrl, queuedUid ?? userIdRef.current),
       });
+      pendingReceiptsRef.current = result.queue;
       setPendingReceipts(result.queue);
       return result;
     } finally {
       setIsSyncingReceipts(false);
     }
-  }, [pendingReceipts, updateExpenseReceipt]);
+  }, [updateExpenseReceipt]);
 
-  // Al recuperar conectividad, intentamos subir automáticamente los comprobantes pendientes en cola.
+  // Al iniciar online o recuperar conectividad, intentamos subir los comprobantes pendientes en cola.
   useEffect(() => {
-    if (!authReady || !isFirebaseConfigured || !db || !isCloudinaryConfigured) {
+    if (!authReady || !isQueueLoaded || !isFirebaseConfigured || !db || !isCloudinaryConfigured) {
       return undefined;
     }
 
+    let active = true;
+    let previousOnline = null;
+
     const handleNetworkState = (state) => {
+      if (!active || !state) return;
       const isOnline = state.isConnected !== false && state.isInternetReachable !== false;
-      if (isOnline && pendingReceipts.length > 0) {
+      const shouldFlush = previousOnline === null ? isOnline : (!previousOnline && isOnline);
+      previousOnline = isOnline;
+
+      if (shouldFlush && pendingReceiptsRef.current.length > 0) {
         flushPendingReceipts().catch((error) => {
           console.warn('Error al vaciar cola de comprobantes offline:', error);
         });
@@ -164,8 +186,11 @@ export function ExpensesProvider({ children }) {
 
     NetInfo.fetch().then(handleNetworkState).catch(() => {});
     const unsubscribe = NetInfo.addEventListener(handleNetworkState);
-    return () => unsubscribe();
-  }, [authReady, flushPendingReceipts, pendingReceipts.length]);
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [authReady, flushPendingReceipts, isQueueLoaded]);
 
   const queueReceiptUpload = useCallback(async (expenseId, receiptFile) => {
     const nextQueue = await enqueuePendingReceiptUpload({
@@ -175,12 +200,14 @@ export function ExpensesProvider({ children }) {
       name: receiptFile?.name || 'receipt.jpg',
       type: receiptFile?.type || 'image/jpeg',
     });
+    pendingReceiptsRef.current = nextQueue;
     setPendingReceipts(nextQueue);
     return nextQueue;
   }, []);
 
   const cancelPendingReceiptUpload = useCallback(async (expenseId) => {
     const nextQueue = await removePendingReceiptUpload(expenseId);
+    pendingReceiptsRef.current = nextQueue;
     setPendingReceipts(nextQueue);
     return nextQueue;
   }, []);

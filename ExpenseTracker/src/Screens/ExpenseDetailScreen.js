@@ -233,10 +233,16 @@ export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditE
 
   const categoryInfo = getCategory(expense.category);
   const itemTitle = expense.title || expense.description || 'Sin título';
-  const displayedReceiptUri = expense.receiptUrl
-    ? getReceiptThumbnail(expense.receiptUrl, 800)
-    : expense.pendingReceiptLocalUri || null;
-  const fullScreenReceiptUri = expense.receiptUrl || expense.pendingReceiptLocalUri || null;
+  const displayedReceiptUri =
+    expense.hasPendingReceiptUpload && expense.pendingReceiptLocalUri
+      ? expense.pendingReceiptLocalUri
+      : expense.receiptUrl
+        ? getReceiptThumbnail(expense.receiptUrl, 800)
+        : expense.pendingReceiptLocalUri || null;
+  const fullScreenReceiptUri =
+    expense.hasPendingReceiptUpload && expense.pendingReceiptLocalUri
+      ? expense.pendingReceiptLocalUri
+      : expense.receiptUrl || expense.pendingReceiptLocalUri || null;
 
   const handleCopySummary = async () => {
     const summary = `${itemTitle} · ${formatAmount(expense.amount)} · ${categoryInfo.label} · ${formatDate(expense.createdAt || expense.date)}`;

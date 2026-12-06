@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -11,26 +11,102 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { CameraView } from 'expo-camera';
+import { calculateFrameCropRect } from '../services/receiptImage';
 
 /**
  * Modal de cámara guiada con `expo-camera` (`CameraView`).
  * Renderiza el overlay guía como hermano de `CameraView` (sin hijos anidados)
- * para mantener compatibilidad total con Expo SDK 57.
+ * y espera a que el modal termine de mostrarse y medirse antes de montar `CameraView`,
+ * evitando que `PreviewView` en Android quede recortado por animaciones de apertura.
  */
-export default function TicketCameraModal({
-  visible,
+function TicketCameraModalContent({
   onClose,
   onCapture,
   onSwitchToSystemCamera,
 }) {
   const cameraRef = useRef(null);
+  const rafRef = useRef(null);
   const [torchEnabled, setTorchEnabled] = useState(false);
   const [isTakingPicture, setIsTakingPicture] = useState(false);
+  const [isModalShown, setIsModalShown] = useState(false);
+  const [isCameraReady, setIsCameraReady] = useState(false);
+  const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
+  const layoutRectsRef = useRef({
+    overlay: { x: 0, y: 0 },
+    frameContainer: { x: 0, y: 0 },
+    maskMiddleRow: { x: 0, y: 0 },
+    ticketFrame: { x: 0, y: 0, width: 0, height: 0 },
+  });
 
-  const handleClose = () => {
+  useEffect(() => {
+    // Respaldo por si `onShow` no se dispara en algún entorno (ej. Web).
+    const fallbackTimer = setTimeout(() => {
+      setIsModalShown(true);
+    }, 180);
+
+    return () => {
+      clearTimeout(fallbackTimer);
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
+  }, []);
+
+  const handleModalShow = useCallback(() => {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+    }
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = null;
+      setIsModalShown(true);
+    });
+  }, []);
+
+  const handleContainerLayout = useCallback((event) => {
+    const { width, height } = event.nativeEvent.layout;
+    if (width > 0 && height > 0) {
+      setContainerSize((prev) =>
+        prev.width === width && prev.height === height ? prev : { width, height }
+      );
+    }
+  }, []);
+
+  const updateLayoutRect = useCallback((key) => (event) => {
+    const { x, y, width, height } = event.nativeEvent.layout;
+    layoutRectsRef.current[key] = { x, y, width, height };
+  }, []);
+
+  const shouldMountCamera =
+    isModalShown && containerSize.width > 0 && containerSize.height > 0;
+
+  const handleClose = useCallback(() => {
     setTorchEnabled(false);
     onClose?.();
-  };
+  }, [onClose]);
+
+  const handleCameraMountError = useCallback(
+    (event) => {
+      console.warn('Error al montar CameraView:', event?.nativeEvent?.message);
+      Alert.alert(
+        'No se pudo iniciar la cámara guiada',
+        'Podés reintentar o usar la cámara del sistema.',
+        [
+          onSwitchToSystemCamera
+            ? {
+                text: 'Cámara del sistema',
+                onPress: () => {
+                  setTorchEnabled(false);
+                  onSwitchToSystemCamera();
+                },
+              }
+            : null,
+          { text: 'Cerrar', style: 'cancel', onPress: handleClose },
+        ].filter(Boolean)
+      );
+    },
+    [handleClose, onSwitchToSystemCamera]
+  );
 
   const handleTakePicture = async () => {
     if (!cameraRef.current || isTakingPicture) {
@@ -44,8 +120,23 @@ export default function TicketCameraModal({
       });
 
       if (photo?.uri) {
+        const { overlay, frameContainer, maskMiddleRow, ticketFrame } = layoutRectsRef.current;
+        const frameRect = {
+          x: overlay.x + frameContainer.x + maskMiddleRow.x + ticketFrame.x,
+          y: overlay.y + frameContainer.y + maskMiddleRow.y + ticketFrame.y,
+          width: ticketFrame.width,
+          height: ticketFrame.height,
+        };
+        const cropRect = calculateFrameCropRect({
+          imageWidth: photo.width,
+          imageHeight: photo.height,
+          viewWidth: containerSize.width,
+          viewHeight: containerSize.height,
+          frameRect,
+        });
+
         setTorchEnabled(false);
-        await onCapture?.(photo);
+        await onCapture?.(cropRect ? { ...photo, cropRect } : photo);
       } else {
         Alert.alert('No se pudo capturar', 'Intentá sacar la foto nuevamente.');
       }
@@ -74,22 +165,39 @@ export default function TicketCameraModal({
 
   return (
     <Modal
-      visible={visible}
-      animationType="slide"
+      visible
+      animationType="fade"
       presentationStyle="fullScreen"
+      onShow={handleModalShow}
       onRequestClose={handleClose}
     >
-      <View style={styles.container}>
-        {visible ? (
+      <View style={styles.container} onLayout={handleContainerLayout}>
+        {shouldMountCamera ? (
           <CameraView
             ref={cameraRef}
-            style={StyleSheet.absoluteFill}
+            style={[
+              styles.camera,
+              { width: containerSize.width, height: containerSize.height },
+            ]}
             facing="back"
             enableTorch={torchEnabled}
+            onCameraReady={() => setIsCameraReady(true)}
+            onMountError={handleCameraMountError}
           />
         ) : null}
 
-        <SafeAreaView style={styles.overlay} pointerEvents="box-none">
+        {!shouldMountCamera || !isCameraReady ? (
+          <View style={styles.loadingOverlay} pointerEvents="none">
+            <ActivityIndicator size="small" color="#ffffff" />
+            <Text style={styles.loadingText}>Iniciando cámara…</Text>
+          </View>
+        ) : null}
+
+        <SafeAreaView
+          style={styles.overlay}
+          pointerEvents="box-none"
+          onLayout={updateLayoutRect('overlay')}
+        >
           <View style={styles.topBar}>
             <TouchableOpacity
               style={styles.iconButton}
@@ -116,11 +224,21 @@ export default function TicketCameraModal({
             </TouchableOpacity>
           </View>
 
-          <View style={styles.frameContainer} pointerEvents="none">
+          <View
+            style={styles.frameContainer}
+            pointerEvents="none"
+            onLayout={updateLayoutRect('frameContainer')}
+          >
             <View style={styles.maskTop} />
-            <View style={styles.maskMiddleRow}>
+            <View
+              style={styles.maskMiddleRow}
+              onLayout={updateLayoutRect('maskMiddleRow')}
+            >
               <View style={styles.maskSide} />
-              <View style={styles.ticketFrame}>
+              <View
+                style={styles.ticketFrame}
+                onLayout={updateLayoutRect('ticketFrame')}
+              >
                 <View style={[styles.corner, styles.cornerTopLeft]} />
                 <View style={[styles.corner, styles.cornerTopRight]} />
                 <View style={[styles.corner, styles.cornerBottomLeft]} />
@@ -175,12 +293,47 @@ export default function TicketCameraModal({
   );
 }
 
+export default function TicketCameraModal({
+  visible,
+  onClose,
+  onCapture,
+  onSwitchToSystemCamera,
+}) {
+  if (!visible) {
+    return null;
+  }
+
+  return (
+    <TicketCameraModalContent
+      onClose={onClose}
+      onCapture={onCapture}
+      onSwitchToSystemCamera={onSwitchToSystemCamera}
+    />
+  );
+}
+
 const FRAME_BORDER_COLOR = '#4ade80';
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#000000',
+  },
+  camera: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+  },
+  loadingOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  loadingText: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '600',
   },
   overlay: {
     flex: 1,

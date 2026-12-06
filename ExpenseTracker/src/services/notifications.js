@@ -39,17 +39,34 @@ export function formatReminderTime(time = DEFAULT_REMINDER_TIME) {
   return `${hour}:${minute}`;
 }
 
+let androidChannelUnavailable = false;
+
 async function ensureAndroidChannel() {
-  if (Platform.OS !== 'android' || typeof Notifications.setNotificationChannelAsync !== 'function') {
-    return;
+  if (
+    androidChannelUnavailable ||
+    Platform.OS !== 'android' ||
+    typeof Notifications.setNotificationChannelAsync !== 'function'
+  ) {
+    return false;
   }
 
-  await Notifications.setNotificationChannelAsync(ANDROID_CHANNEL_ID, {
-    name: 'Recordatorios diarios',
-    importance: Notifications.AndroidImportance?.DEFAULT ?? 3,
-    vibrationPattern: [0, 250, 250, 250],
-    lightColor: '#2b8a3e',
-  });
+  try {
+    await Notifications.setNotificationChannelAsync(ANDROID_CHANNEL_ID, {
+      name: 'Recordatorios diarios',
+      importance: Notifications.AndroidImportance?.DEFAULT ?? 3,
+      vibrationPattern: [0, 250, 250, 250],
+      lightColor: '#2b8a3e',
+    });
+    return true;
+  } catch (error) {
+    // En Expo Go Android NotificationsChannelsProvider puede no estar disponible; usar canal fallback sin ensuciar LogBox.
+    androidChannelUnavailable = true;
+    console.debug(
+      'Canal personalizado no disponible en este entorno; usando canal por defecto:',
+      error?.message || error
+    );
+    return false;
+  }
 }
 
 export async function getNotificationPermission() {
@@ -63,8 +80,11 @@ export async function requestNotificationPermission() {
   if (!isNotificationsSupported()) {
     return { granted: false, status: 'unavailable', canAskAgain: false };
   }
-  await ensureAndroidChannel();
-  return Notifications.requestPermissionsAsync();
+  const permission = await Notifications.requestPermissionsAsync();
+  if (permission?.granted) {
+    await ensureAndroidChannel();
+  }
+  return permission;
 }
 
 export async function openDeviceSettings() {
@@ -131,7 +151,7 @@ export async function scheduleDailyExpenseReminder(
     return null;
   }
 
-  await ensureAndroidChannel();
+  const hasCustomChannel = await ensureAndroidChannel();
   await cancelDailyExpenseReminder(storage);
 
   const dailyType = Notifications.SchedulableTriggerInputTypes?.DAILY ?? 'daily';
@@ -145,7 +165,7 @@ export async function scheduleDailyExpenseReminder(
       type: dailyType,
       hour,
       minute,
-      ...(Platform.OS === 'android' ? { channelId: ANDROID_CHANNEL_ID } : {}),
+      ...(Platform.OS === 'android' && hasCustomChannel ? { channelId: ANDROID_CHANNEL_ID } : {}),
     },
   });
 
@@ -158,7 +178,7 @@ export async function sendTestNotificationNow() {
     return null;
   }
 
-  await ensureAndroidChannel();
+  const hasCustomChannel = await ensureAndroidChannel();
   const intervalType = Notifications.SchedulableTriggerInputTypes?.TIME_INTERVAL ?? 'timeInterval';
 
   return Notifications.scheduleNotificationAsync({
@@ -171,7 +191,7 @@ export async function sendTestNotificationNow() {
       type: intervalType,
       seconds: 2,
       repeats: false,
-      ...(Platform.OS === 'android' ? { channelId: ANDROID_CHANNEL_ID } : {}),
+      ...(Platform.OS === 'android' && hasCustomChannel ? { channelId: ANDROID_CHANNEL_ID } : {}),
     },
   });
 }

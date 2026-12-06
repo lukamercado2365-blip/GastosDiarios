@@ -19,7 +19,7 @@ export async function persistReceiptFileLocally(uri) {
     const fileName = `receipt-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.jpg`;
     const destFile = new ExpoFile(dir, fileName);
     const sourceFile = new ExpoFile(uri);
-    sourceFile.copy(destFile);
+    await sourceFile.copy(destFile);
     return destFile.uri || uri;
   } catch (error) {
     console.warn('No se pudo copiar el comprobante a almacenamiento persistente; usando URI original:', error);
