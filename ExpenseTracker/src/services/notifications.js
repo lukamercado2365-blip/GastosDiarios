@@ -1,5 +1,14 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as Notifications from 'expo-notifications';
+import {
+  AndroidImportance,
+  cancelScheduledNotificationAsync,
+  getPermissionsAsync,
+  requestPermissionsAsync,
+  SchedulableTriggerInputTypes,
+  scheduleNotificationAsync,
+  setNotificationChannelAsync,
+  setNotificationHandler,
+} from 'expo-notifications';
 import { Linking, Platform } from 'react-native';
 import { STORAGE_KEYS } from '../constants/storageKeys';
 
@@ -15,8 +24,8 @@ export const REMINDER_PRESETS = [
 ];
 
 try {
-  if (Platform.OS !== 'web' && typeof Notifications.setNotificationHandler === 'function') {
-    Notifications.setNotificationHandler({
+  if (Platform.OS !== 'web' && typeof setNotificationHandler === 'function') {
+    setNotificationHandler({
       handleNotification: async () => ({
         shouldShowBanner: true,
         shouldShowList: true,
@@ -45,15 +54,15 @@ async function ensureAndroidChannel() {
   if (
     androidChannelUnavailable ||
     Platform.OS !== 'android' ||
-    typeof Notifications.setNotificationChannelAsync !== 'function'
+    typeof setNotificationChannelAsync !== 'function'
   ) {
     return false;
   }
 
   try {
-    await Notifications.setNotificationChannelAsync(ANDROID_CHANNEL_ID, {
+    await setNotificationChannelAsync(ANDROID_CHANNEL_ID, {
       name: 'Recordatorios diarios',
-      importance: Notifications.AndroidImportance?.DEFAULT ?? 3,
+      importance: AndroidImportance?.DEFAULT ?? 5,
       vibrationPattern: [0, 250, 250, 250],
       lightColor: '#2b8a3e',
     });
@@ -73,14 +82,14 @@ export async function getNotificationPermission() {
   if (!isNotificationsSupported()) {
     return { granted: false, status: 'unavailable', canAskAgain: false };
   }
-  return Notifications.getPermissionsAsync();
+  return getPermissionsAsync();
 }
 
 export async function requestNotificationPermission() {
   if (!isNotificationsSupported()) {
     return { granted: false, status: 'unavailable', canAskAgain: false };
   }
-  const permission = await Notifications.requestPermissionsAsync();
+  const permission = await requestPermissionsAsync();
   if (permission?.granted) {
     await ensureAndroidChannel();
   }
@@ -129,7 +138,7 @@ export async function cancelDailyExpenseReminder(storage = AsyncStorage) {
   try {
     const existingId = await storage.getItem(STORAGE_KEYS.NOTIFICATION_REMINDER_ID);
     if (existingId && isNotificationsSupported()) {
-      await Notifications.cancelScheduledNotificationAsync(existingId);
+      await cancelScheduledNotificationAsync(existingId);
     }
   } catch (error) {
     console.warn('No se pudo cancelar el recordatorio previo:', error);
@@ -154,8 +163,8 @@ export async function scheduleDailyExpenseReminder(
   const hasCustomChannel = await ensureAndroidChannel();
   await cancelDailyExpenseReminder(storage);
 
-  const dailyType = Notifications.SchedulableTriggerInputTypes?.DAILY ?? 'daily';
-  const identifier = await Notifications.scheduleNotificationAsync({
+  const dailyType = SchedulableTriggerInputTypes?.DAILY ?? 'daily';
+  const identifier = await scheduleNotificationAsync({
     content: {
       title: 'Recordatorio de Gastos Diarios',
       body: '¿Registraste tus gastos de hoy? Abrí ExpenseTracker para mantener tus cuentas al día.',
@@ -179,9 +188,9 @@ export async function sendTestNotificationNow() {
   }
 
   const hasCustomChannel = await ensureAndroidChannel();
-  const intervalType = Notifications.SchedulableTriggerInputTypes?.TIME_INTERVAL ?? 'timeInterval';
+  const intervalType = SchedulableTriggerInputTypes?.TIME_INTERVAL ?? 'timeInterval';
 
-  return Notifications.scheduleNotificationAsync({
+  return scheduleNotificationAsync({
     content: {
       title: 'ExpenseTracker · Prueba',
       body: 'Así vas a recibir tu recordatorio diario para registrar los gastos del día.',

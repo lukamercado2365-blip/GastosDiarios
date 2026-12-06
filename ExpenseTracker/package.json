@@ -5,18 +5,19 @@
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",
     "@react-native-async-storage/async-storage": "2.2.0",
-    "@react-native-community/netinfo": "11.4.1",
-    "expo": "~57.0.0",
-    "expo-camera": "~57.0.6",
-    "expo-clipboard": "~57.0.2",
-    "expo-image-manipulator": "~57.0.23",
-    "expo-image-picker": "~57.0.22",
-    "expo-notifications": "~57.0.26",
-    "expo-status-bar": "~57.0.0",
+    "@react-native-community/netinfo": "12.0.1",
+    "expo": "~58.1.1",
+    "expo-camera": "~58.0.14",
+    "expo-clipboard": "~58.0.4",
+    "expo-font": "~58.0.12",
+    "expo-image-manipulator": "~58.0.16",
+    "expo-image-picker": "~58.0.10",
+    "expo-notifications": "~58.1.11",
+    "expo-status-bar": "~58.0.5",
     "firebase": "^13.4.0",
-    "react": "^19.2.3",
-    "react-dom": "^19.2.3",
-    "react-native": "0.86.3",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-native": "0.88.1",
     "react-native-web": "^0.21.2"
   },
   "scripts": {
@@ -29,6 +30,6 @@
   "private": true,
   "devDependencies": {
     "eslint": "^9.0.0",
-    "eslint-config-expo": "~57.0.2"
+    "eslint-config-expo": "~58.0.4"
   }
 }
