@@ -1,0 +1,197 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Notifications from 'expo-notifications';
+import { Linking, Platform } from 'react-native';
+import { STORAGE_KEYS } from '../constants/storageKeys';
+
+const ANDROID_CHANNEL_ID = 'daily-reminders';
+
+export const DEFAULT_REMINDER_TIME = { hour: 20, minute: 0 };
+
+export const REMINDER_PRESETS = [
+  { label: '12:00', hour: 12, minute: 0 },
+  { label: '18:00', hour: 18, minute: 0 },
+  { label: '20:00', hour: 20, minute: 0 },
+  { label: '21:30', hour: 21, minute: 30 },
+];
+
+try {
+  if (Platform.OS !== 'web' && typeof Notifications.setNotificationHandler === 'function') {
+    Notifications.setNotificationHandler({
+      handleNotification: async () => ({
+        shouldShowBanner: true,
+        shouldShowList: true,
+        shouldPlaySound: true,
+        shouldSetBadge: false,
+      }),
+    });
+  }
+} catch (error) {
+  console.warn('No se pudo configurar el manejador de notificaciones:', error);
+}
+
+export function isNotificationsSupported() {
+  return Platform.OS !== 'web';
+}
+
+export function formatReminderTime(time = DEFAULT_REMINDER_TIME) {
+  const hour = String(Number.isFinite(time?.hour) ? time.hour : DEFAULT_REMINDER_TIME.hour).padStart(2, '0');
+  const minute = String(Number.isFinite(time?.minute) ? time.minute : DEFAULT_REMINDER_TIME.minute).padStart(2, '0');
+  return `${hour}:${minute}`;
+}
+
+let androidChannelUnavailable = false;
+
+async function ensureAndroidChannel() {
+  if (
+    androidChannelUnavailable ||
+    Platform.OS !== 'android' ||
+    typeof Notifications.setNotificationChannelAsync !== 'function'
+  ) {
+    return false;
+  }
+
+  try {
+    await Notifications.setNotificationChannelAsync(ANDROID_CHANNEL_ID, {
+      name: 'Recordatorios diarios',
+      importance: Notifications.AndroidImportance?.DEFAULT ?? 3,
+      vibrationPattern: [0, 250, 250, 250],
+      lightColor: '#2b8a3e',
+    });
+    return true;
+  } catch (error) {
+    // En Expo Go Android NotificationsChannelsProvider puede no estar disponible; usar canal fallback sin ensuciar LogBox.
+    androidChannelUnavailable = true;
+    console.debug(
+      'Canal personalizado no disponible en este entorno; usando canal por defecto:',
+      error?.message || error
+    );
+    return false;
+  }
+}
+
+export async function getNotificationPermission() {
+  if (!isNotificationsSupported()) {
+    return { granted: false, status: 'unavailable', canAskAgain: false };
+  }
+  return Notifications.getPermissionsAsync();
+}
+
+export async function requestNotificationPermission() {
+  if (!isNotificationsSupported()) {
+    return { granted: false, status: 'unavailable', canAskAgain: false };
+  }
+  const permission = await Notifications.requestPermissionsAsync();
+  if (permission?.granted) {
+    await ensureAndroidChannel();
+  }
+  return permission;
+}
+
+export async function openDeviceSettings() {
+  return Linking.openSettings();
+}
+
+export async function loadReminderTime(storage = AsyncStorage) {
+  try {
+    const raw = await storage.getItem(STORAGE_KEYS.NOTIFICATION_REMINDER_TIME);
+    if (!raw) {
+      return { ...DEFAULT_REMINDER_TIME };
+    }
+    const parsed = JSON.parse(raw);
+    const hour = Number(parsed?.hour);
+    const minute = Number(parsed?.minute);
+    if (
+      Number.isInteger(hour) &&
+      hour >= 0 &&
+      hour <= 23 &&
+      Number.isInteger(minute) &&
+      minute >= 0 &&
+      minute <= 59
+    ) {
+      return { hour, minute };
+    }
+    return { ...DEFAULT_REMINDER_TIME };
+  } catch {
+    return { ...DEFAULT_REMINDER_TIME };
+  }
+}
+
+export async function saveReminderTime(time, storage = AsyncStorage) {
+  const normalized = {
+    hour: Number.isInteger(time?.hour) ? time.hour : DEFAULT_REMINDER_TIME.hour,
+    minute: Number.isInteger(time?.minute) ? time.minute : DEFAULT_REMINDER_TIME.minute,
+  };
+  await storage.setItem(STORAGE_KEYS.NOTIFICATION_REMINDER_TIME, JSON.stringify(normalized));
+  return normalized;
+}
+
+export async function cancelDailyExpenseReminder(storage = AsyncStorage) {
+  try {
+    const existingId = await storage.getItem(STORAGE_KEYS.NOTIFICATION_REMINDER_ID);
+    if (existingId && isNotificationsSupported()) {
+      await Notifications.cancelScheduledNotificationAsync(existingId);
+    }
+  } catch (error) {
+    console.warn('No se pudo cancelar el recordatorio previo:', error);
+  } finally {
+    try {
+      await storage.removeItem(STORAGE_KEYS.NOTIFICATION_REMINDER_ID);
+    } catch {
+      // Ignorar fallo de limpieza en almacenamiento
+    }
+  }
+}
+
+export async function scheduleDailyExpenseReminder(
+  hour = DEFAULT_REMINDER_TIME.hour,
+  minute = DEFAULT_REMINDER_TIME.minute,
+  storage = AsyncStorage
+) {
+  if (!isNotificationsSupported()) {
+    return null;
+  }
+
+  const hasCustomChannel = await ensureAndroidChannel();
+  await cancelDailyExpenseReminder(storage);
+
+  const dailyType = Notifications.SchedulableTriggerInputTypes?.DAILY ?? 'daily';
+  const identifier = await Notifications.scheduleNotificationAsync({
+    content: {
+      title: 'Recordatorio de Gastos Diarios',
+      body: '¿Registraste tus gastos de hoy? Abrí ExpenseTracker para mantener tus cuentas al día.',
+      sound: true,
+    },
+    trigger: {
+      type: dailyType,
+      hour,
+      minute,
+      ...(Platform.OS === 'android' && hasCustomChannel ? { channelId: ANDROID_CHANNEL_ID } : {}),
+    },
+  });
+
+  await storage.setItem(STORAGE_KEYS.NOTIFICATION_REMINDER_ID, identifier);
+  return identifier;
+}
+
+export async function sendTestNotificationNow() {
+  if (!isNotificationsSupported()) {
+    return null;
+  }
+
+  const hasCustomChannel = await ensureAndroidChannel();
+  const intervalType = Notifications.SchedulableTriggerInputTypes?.TIME_INTERVAL ?? 'timeInterval';
+
+  return Notifications.scheduleNotificationAsync({
+    content: {
+      title: 'ExpenseTracker · Prueba',
+      body: 'Así vas a recibir tu recordatorio diario para registrar los gastos del día.',
+      sound: true,
+    },
+    trigger: {
+      type: intervalType,
+      seconds: 2,
+      repeats: false,
+      ...(Platform.OS === 'android' && hasCustomChannel ? { channelId: ANDROID_CHANNEL_ID } : {}),
+    },
+  });
+}

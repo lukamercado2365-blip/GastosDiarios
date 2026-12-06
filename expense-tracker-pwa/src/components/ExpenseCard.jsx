@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import CategoryBadge from './CategoryBadge';
+import { getReceiptThumbnail } from '../services/cloudinary';
 
 function formatAmount(amount) {
   return `$${Number(amount).toLocaleString('es-AR')}`;
@@ -47,6 +48,31 @@ export default function ExpenseCard({ expense, onDelete, onEdit }) {
         >
           {itemTitle}
         </span>
+        {expense.receiptUrl && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.5rem',
+              marginTop: '0.2rem',
+            }}
+          >
+            <img
+              src={getReceiptThumbnail(expense.receiptUrl, 200)}
+              alt={`Miniatura del comprobante de ${itemTitle}`}
+              style={{
+                width: '44px',
+                height: '44px',
+                objectFit: 'cover',
+                borderRadius: '6px',
+                backgroundColor: '#e5e7eb',
+              }}
+            />
+            <span style={{ fontSize: '0.78rem', color: '#4b5563' }}>
+              Comprobante adjunto
+            </span>
+          </div>
+        )}
         <CategoryBadge category={expense.category} />
         {expense.hasPendingWrites && (
           <span

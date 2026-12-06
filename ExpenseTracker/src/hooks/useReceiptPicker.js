@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import {
   getCameraPermission,
@@ -9,20 +9,25 @@ import {
   requestCameraPermission,
 } from '../services/receiptImage';
 
-export function useReceiptPicker() {
+export function useReceiptPicker({ onReceiptSelected } = {}) {
   const [receipt, setReceipt] = useState(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [prePermissionVisible, setPrePermissionVisible] = useState(false);
+  const [customCameraVisible, setCustomCameraVisible] = useState(false);
+  const pendingCameraModeRef = useRef('system');
 
-  const processPickerResult = useCallback(async (result) => {
-    if (!result || result.canceled || !result.assets?.length) {
+  const optimizeAndSelectAsset = useCallback(async (asset) => {
+    if (!asset?.uri) {
       return null;
     }
 
     setIsProcessing(true);
     try {
-      const optimized = await optimizeReceiptImage(result.assets[0]);
+      const optimized = await optimizeReceiptImage(asset);
       setReceipt(optimized);
+      if (onReceiptSelected) {
+        await onReceiptSelected(optimized);
+      }
       return optimized;
     } catch (error) {
       console.error('Error al optimizar el comprobante:', error);
@@ -34,7 +39,14 @@ export function useReceiptPicker() {
     } finally {
       setIsProcessing(false);
     }
-  }, []);
+  }, [onReceiptSelected]);
+
+  const processPickerResult = useCallback(async (result) => {
+    if (!result || result.canceled || !result.assets?.length) {
+      return null;
+    }
+    return optimizeAndSelectAsset(result.assets[0]);
+  }, [optimizeAndSelectAsset]);
 
   const handleGalleryPress = useCallback(async () => {
     try {
@@ -85,12 +97,17 @@ export function useReceiptPicker() {
     }
   }, [handleGalleryPress, processPickerResult]);
 
-  const handleCameraPress = useCallback(async () => {
+  const requestCameraForMode = useCallback(async (mode) => {
+    pendingCameraModeRef.current = mode;
     try {
       const currentPermission = await getCameraPermission();
 
       if (currentPermission.granted) {
-        await launchCameraAndOptimize();
+        if (mode === 'custom') {
+          setCustomCameraVisible(true);
+        } else {
+          await launchCameraAndOptimize();
+        }
         return;
       }
 
@@ -107,12 +124,24 @@ export function useReceiptPicker() {
     }
   }, [launchCameraAndOptimize, showDeniedFallbackAlert]);
 
+  const handleCameraPress = useCallback(async () => {
+    await requestCameraForMode('system');
+  }, [requestCameraForMode]);
+
+  const handleCustomCameraPress = useCallback(async () => {
+    await requestCameraForMode('custom');
+  }, [requestCameraForMode]);
+
   const confirmPrePermission = useCallback(async () => {
     setPrePermissionVisible(false);
     try {
       const permission = await requestCameraPermission();
       if (permission.granted) {
-        await launchCameraAndOptimize();
+        if (pendingCameraModeRef.current === 'custom') {
+          setCustomCameraVisible(true);
+        } else {
+          await launchCameraAndOptimize();
+        }
       } else {
         showDeniedFallbackAlert();
       }
@@ -133,6 +162,22 @@ export function useReceiptPicker() {
     }, 150);
   }, [handleGalleryPress]);
 
+  const closeCustomCamera = useCallback(() => {
+    setCustomCameraVisible(false);
+  }, []);
+
+  const handleCustomCameraCapture = useCallback(async (photo) => {
+    setCustomCameraVisible(false);
+    await optimizeAndSelectAsset(photo);
+  }, [optimizeAndSelectAsset]);
+
+  const switchToSystemCamera = useCallback(() => {
+    setCustomCameraVisible(false);
+    setTimeout(() => {
+      launchCameraAndOptimize();
+    }, 150);
+  }, [launchCameraAndOptimize]);
+
   const clearReceipt = useCallback(() => {
     setReceipt(null);
   }, []);
@@ -141,11 +186,16 @@ export function useReceiptPicker() {
     receipt,
     isProcessing,
     prePermissionVisible,
+    customCameraVisible,
     handleCameraPress,
+    handleCustomCameraPress,
     handleGalleryPress,
     confirmPrePermission,
     dismissPrePermission,
     switchToGalleryFromPrePermission,
+    closeCustomCamera,
+    handleCustomCameraCapture,
+    switchToSystemCamera,
     clearReceipt,
   };
 }

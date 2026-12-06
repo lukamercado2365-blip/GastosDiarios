@@ -16,6 +16,8 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import NetInfo from '@react-native-community/netinfo';
+import TicketCameraModal from '../Components/TicketCameraModal';
 import { CATEGORIES, getCategory } from '../data/categories';
 import { useExpenses } from '../context/ExpensesContext';
 import { useSettings } from '../context/SettingsContext';
@@ -25,7 +27,7 @@ import { uploadReceipt } from '../services/cloudinary';
 import { formatFileSize } from '../services/receiptImage';
 
 export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense = null }) {
-  const { addExpense, updateExpense } = useExpenses();
+  const { addExpense, updateExpense, queueReceiptUpload, cancelPendingReceiptUpload } = useExpenses();
   const { theme } = useSettings();
   const {
     isAvailable: isClipboardAvailable,
@@ -45,11 +47,16 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
     receipt,
     isProcessing: isProcessingReceipt,
     prePermissionVisible,
+    customCameraVisible,
     handleCameraPress,
+    handleCustomCameraPress,
     handleGalleryPress,
     confirmPrePermission,
     dismissPrePermission,
     switchToGalleryFromPrePermission,
+    closeCustomCamera,
+    handleCustomCameraCapture,
+    switchToSystemCamera,
     clearReceipt,
   } = useReceiptPicker();
   const isEditing = Boolean(initialExpense);
@@ -74,7 +81,7 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
   const parsedAmount = Number(monto.replace(',', '.'));
   const isValid = nombre.trim().length > 0 && Number.isFinite(parsedAmount) && parsedAmount > 0 && categoria !== null;
 
-  const handleGuardar = async ({ saveWithoutReceipt = false } = {}) => {
+  const handleGuardar = async ({ saveWithoutReceipt = false, queueOfflineReceipt = false } = {}) => {
     if (isSavingRef.current) return;
     if (!isValid) {
       Alert.alert('Datos incompletos', 'Por favor ingresá un nombre y un monto mayor a cero, y seleccioná una categoría.');
@@ -84,6 +91,7 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
     isSavingRef.current = true;
     setIsSaving(true);
     let uploadFailed = false;
+    let queuedOffline = false;
 
     try {
       let receiptUrl = null;
@@ -92,16 +100,28 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
       } else if (receipt) {
         if (uploadedReceipt?.uri === receipt.uri) {
           receiptUrl = uploadedReceipt.url;
+        } else if (queueOfflineReceipt) {
+          queuedOffline = true;
+          receiptUrl = isEditing ? (initialExpense.receiptUrl ?? null) : null;
         } else {
-          uploadFailed = true;
-          setIsUploadingReceipt(true);
-          try {
-            receiptUrl = await uploadReceipt(receipt);
-          } finally {
-            setIsUploadingReceipt(false);
+          const netState = await NetInfo.fetch().catch(() => null);
+          const isCurrentlyOffline =
+            netState && (netState.isConnected === false || netState.isInternetReachable === false);
+
+          if (isCurrentlyOffline) {
+            queuedOffline = true;
+            receiptUrl = isEditing ? (initialExpense.receiptUrl ?? null) : null;
+          } else {
+            uploadFailed = true;
+            setIsUploadingReceipt(true);
+            try {
+              receiptUrl = await uploadReceipt(receipt);
+            } finally {
+              setIsUploadingReceipt(false);
+            }
+            uploadFailed = false;
+            setUploadedReceipt({ uri: receipt.uri, url: receiptUrl });
           }
-          uploadFailed = false;
-          setUploadedReceipt({ uri: receipt.uri, url: receiptUrl });
         }
       } else if (isEditing) {
         receiptUrl = initialExpense.receiptUrl ?? null;
@@ -116,14 +136,27 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
         receiptUrl,
       };
 
-      const pendingWrite = isEditing
-        ? updateExpense(initialExpense.id, payload)
-        : addExpense(payload);
+      let targetExpenseId = initialExpense?.id ?? null;
+      let pendingWrite = null;
+
+      if (isEditing) {
+        pendingWrite = updateExpense(initialExpense.id, payload);
+      } else {
+        const writeResult = addExpense(payload);
+        targetExpenseId = writeResult?.id ?? null;
+        pendingWrite = writeResult?.promise ?? writeResult;
+      }
 
       // Esperamos solo a Cloudinary; Firestore resuelve en segundo plano vía Sync Queue local.
       Promise.resolve(pendingWrite).catch((writeError) => {
         console.error('Error al sincronizar el gasto con Firestore:', writeError);
       });
+
+      if (queuedOffline && receipt && targetExpenseId) {
+        await queueReceiptUpload(targetExpenseId, receipt);
+      } else if (receiptUrl && targetExpenseId && !saveWithoutReceipt) {
+        await cancelPendingReceiptUpload(targetExpenseId);
+      }
 
       setNombre('');
       setMonto('');
@@ -133,18 +166,26 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
       clearReceipt();
 
       Alert.alert(
-        isEditing ? 'Gasto actualizado' : 'Gasto guardado',
-        isEditing ? '¡Los cambios se guardaron con éxito!' : '¡El gasto se registró con éxito!',
+        queuedOffline
+          ? 'Gasto guardado (comprobante en cola)'
+          : isEditing
+            ? 'Gasto actualizado'
+            : 'Gasto guardado',
+        queuedOffline
+          ? 'Sin conexión: el comprobante quedó guardado localmente en cola y se subirá automáticamente a Cloudinary cuando vuelva internet.'
+          : isEditing
+            ? '¡Los cambios se guardaron con éxito!'
+            : '¡El gasto se registró con éxito!',
         [{ text: 'Aceptar', onPress: onNavigateToExpenses }]
       );
     } catch (error) {
       if (uploadFailed) {
         Alert.alert(
           'No se pudo subir el comprobante',
-          `${error.message || 'Revisá tu conexión e intentá nuevamente.'}\n\nPodés reintentar o guardar el gasto sin comprobante.`,
+          `${error.message || 'Revisá tu conexión e intentá nuevamente.'}\n\nPodés guardar el comprobante en la cola offline para subirlo automáticamente al reconectar, o reintentar ahora.`,
           [
             { text: 'Cancelar', style: 'cancel' },
-            { text: 'Guardar sin comprobante', onPress: () => handleGuardar({ saveWithoutReceipt: true }) },
+            { text: 'Guardar en cola offline', onPress: () => handleGuardar({ queueOfflineReceipt: true }) },
             { text: 'Reintentar', onPress: () => handleGuardar() },
           ]
         );
@@ -363,7 +404,7 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
                   <Image
                     source={{ uri: receipt.uri }}
                     style={[styles.receiptPreview, { backgroundColor: theme.surfaceImage }]}
-                    resizeMode="cover"
+                    resizeMode="contain"
                     accessibilityLabel="Vista previa del comprobante"
                   />
                   <Text style={[styles.receiptMetaText, { color: theme.textSecondary }]}>
@@ -381,7 +422,7 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
                         styles.retakeButton,
                         { backgroundColor: theme.accentBlueSoft, borderColor: theme.accentBlueBorder },
                       ]}
-                      onPress={handleCameraPress}
+                      onPress={handleCustomCameraPress}
                       accessibilityRole="button"
                       accessibilityLabel="Volver a tomar foto del comprobante"
                     >
@@ -410,11 +451,27 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
                       styles.cameraButton,
                       { backgroundColor: theme.accentGreenSoft, borderColor: theme.accentGreen },
                     ]}
+                    onPress={handleCustomCameraPress}
+                    accessibilityRole="button"
+                    accessibilityLabel="Encuadrar ticket con cámara guiada"
+                  >
+                    <Text style={[styles.cameraButtonText, { color: theme.accentGreenText }]}>
+                      📷 Encuadrar ticket (cámara guiada)
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[
+                      styles.galleryButton,
+                      { backgroundColor: theme.surfaceSecondary, borderColor: theme.borderInput },
+                    ]}
                     onPress={handleCameraPress}
                     accessibilityRole="button"
-                    accessibilityLabel="Fotografiar comprobante"
+                    accessibilityLabel="Fotografiar con cámara del sistema"
                   >
-                    <Text style={[styles.cameraButtonText, { color: theme.accentGreenText }]}>📷 Fotografiar comprobante</Text>
+                    <Ionicons name="camera-outline" size={18} color={theme.textSecondary} />
+                    <Text style={[styles.galleryButtonText, { color: theme.textSecondary }]}>
+                      Cámara del sistema
+                    </Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     style={[
@@ -664,6 +721,13 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
           </Pressable>
         </Pressable>
       </Modal>
+
+      <TicketCameraModal
+        visible={customCameraVisible}
+        onClose={closeCustomCamera}
+        onCapture={handleCustomCameraCapture}
+        onSwitchToSystemCamera={switchToSystemCamera}
+      />
     </SafeAreaView>
   );
 }

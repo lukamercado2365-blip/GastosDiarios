@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Image,
   Modal,
@@ -12,11 +13,14 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import NetInfo from '@react-native-community/netinfo';
+import TicketCameraModal from '../Components/TicketCameraModal';
 import { useExpenses } from '../context/ExpensesContext';
 import { useSettings } from '../context/SettingsContext';
 import { getCategory } from '../data/categories';
 import { useClipboard } from '../hooks/useClipboard';
-import { getReceiptThumbnail } from '../services/cloudinary';
+import { useReceiptPicker } from '../hooks/useReceiptPicker';
+import { getReceiptThumbnail, uploadReceipt } from '../services/cloudinary';
 
 function formatAmount(amount) {
   return `$${Number(amount).toLocaleString('es-AR')}`;
@@ -37,11 +41,128 @@ function formatDate(dateString) {
   return dateString;
 }
 
+async function attachReceiptToExpense({
+  targetId,
+  optimized,
+  forceQueue = false,
+  queueReceiptUpload,
+  cancelPendingReceiptUpload,
+  updateExpenseReceipt,
+  setIsUpdatingReceipt,
+}) {
+  if (!optimized?.uri || !targetId) return;
+
+  setIsUpdatingReceipt(true);
+  try {
+    if (forceQueue) {
+      await queueReceiptUpload(targetId, optimized);
+      Alert.alert(
+        'Comprobante en cola',
+        'Sin conexión: el comprobante quedó guardado localmente y se subirá automáticamente cuando vuelva internet.'
+      );
+      return;
+    }
+
+    const netState = await NetInfo.fetch().catch(() => null);
+    const isCurrentlyOffline =
+      netState && (netState.isConnected === false || netState.isInternetReachable === false);
+
+    if (isCurrentlyOffline) {
+      await queueReceiptUpload(targetId, optimized);
+      Alert.alert(
+        'Comprobante en cola',
+        'Sin conexión: el comprobante quedó guardado localmente y se subirá automáticamente cuando vuelva internet.'
+      );
+      return;
+    }
+
+    const secureUrl = await uploadReceipt(optimized);
+    await cancelPendingReceiptUpload(targetId);
+    Promise.resolve(updateExpenseReceipt(targetId, secureUrl)).catch((error) => {
+      console.error('Error al actualizar receiptUrl en Firestore:', error);
+    });
+    Alert.alert('Comprobante actualizado', 'El comprobante se guardó correctamente.');
+  } catch (error) {
+    Alert.alert(
+      'No se pudo subir el comprobante',
+      `${error.message || 'Revisá tu conexión e intentá nuevamente.'}\n\nPodés guardarlo en cola offline para que se suba al reconectar.`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Guardar en cola offline',
+          onPress: () =>
+            attachReceiptToExpense({
+              targetId,
+              optimized,
+              forceQueue: true,
+              queueReceiptUpload,
+              cancelPendingReceiptUpload,
+              updateExpenseReceipt,
+              setIsUpdatingReceipt,
+            }),
+        },
+        {
+          text: 'Reintentar',
+          onPress: () =>
+            attachReceiptToExpense({
+              targetId,
+              optimized,
+              forceQueue: false,
+              queueReceiptUpload,
+              cancelPendingReceiptUpload,
+              updateExpenseReceipt,
+              setIsUpdatingReceipt,
+            }),
+        },
+      ]
+    );
+  } finally {
+    setIsUpdatingReceipt(false);
+  }
+}
+
 export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditExpense }) {
-  const { expenses, removeExpense } = useExpenses();
+  const {
+    expenses,
+    removeExpense,
+    updateExpenseReceipt,
+    queueReceiptUpload,
+    cancelPendingReceiptUpload,
+  } = useExpenses();
   const { theme } = useSettings();
   const { isCopied, copyToClipboard } = useClipboard();
   const [isReceiptViewerVisible, setIsReceiptViewerVisible] = useState(false);
+  const [receiptSourceModalVisible, setReceiptSourceModalVisible] = useState(false);
+  const [isUpdatingReceipt, setIsUpdatingReceipt] = useState(false);
+
+  const uploadAndAttachReceipt = useCallback(
+    (optimized) =>
+      attachReceiptToExpense({
+        targetId: expenseId,
+        optimized,
+        forceQueue: false,
+        queueReceiptUpload,
+        cancelPendingReceiptUpload,
+        updateExpenseReceipt,
+        setIsUpdatingReceipt,
+      }),
+    [expenseId, cancelPendingReceiptUpload, queueReceiptUpload, updateExpenseReceipt]
+  );
+
+  const {
+    isProcessing: isProcessingReceipt,
+    prePermissionVisible,
+    customCameraVisible,
+    handleCameraPress,
+    handleCustomCameraPress,
+    handleGalleryPress,
+    confirmPrePermission,
+    dismissPrePermission,
+    switchToGalleryFromPrePermission,
+    closeCustomCamera,
+    handleCustomCameraCapture,
+    switchToSystemCamera,
+  } = useReceiptPicker({ onReceiptSelected: uploadAndAttachReceipt });
 
   // El detalle recibe solo el id por parámetro y busca el gasto en el Context
   const expense = expenses.find((item) => String(item.id) === String(expenseId));
@@ -67,6 +188,33 @@ export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditE
     );
   };
 
+  const handleRemoveReceipt = () => {
+    if (!expense) return;
+
+    Alert.alert(
+      'Quitar comprobante',
+      '¿Querés quitar el comprobante adjunto de este gasto?',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Quitar',
+          style: 'destructive',
+          onPress: async () => {
+            setIsUpdatingReceipt(true);
+            try {
+              await cancelPendingReceiptUpload(expense.id);
+              Promise.resolve(updateExpenseReceipt(expense.id, null)).catch((error) => {
+                console.error('Error al quitar comprobante en Firestore:', error);
+              });
+            } finally {
+              setIsUpdatingReceipt(false);
+            }
+          },
+        },
+      ]
+    );
+  };
+
   if (!expense) {
     return (
       <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.backgroundAlt }]}>
@@ -85,6 +233,16 @@ export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditE
 
   const categoryInfo = getCategory(expense.category);
   const itemTitle = expense.title || expense.description || 'Sin título';
+  const displayedReceiptUri =
+    expense.hasPendingReceiptUpload && expense.pendingReceiptLocalUri
+      ? expense.pendingReceiptLocalUri
+      : expense.receiptUrl
+        ? getReceiptThumbnail(expense.receiptUrl, 800)
+        : expense.pendingReceiptLocalUri || null;
+  const fullScreenReceiptUri =
+    expense.hasPendingReceiptUpload && expense.pendingReceiptLocalUri
+      ? expense.pendingReceiptLocalUri
+      : expense.receiptUrl || expense.pendingReceiptLocalUri || null;
 
   const handleCopySummary = async () => {
     const summary = `${itemTitle} · ${formatAmount(expense.amount)} · ${categoryInfo.label} · ${formatDate(expense.createdAt || expense.date)}`;
@@ -182,24 +340,99 @@ export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditE
             </View>
           </View>
 
-          {expense.receiptUrl && (
-            <View style={styles.section}>
-              <Text style={[styles.label, { color: theme.textSubtle }]}>Comprobante</Text>
-              <TouchableOpacity
-                onPress={() => setIsReceiptViewerVisible(true)}
-                accessibilityRole="button"
-                accessibilityLabel="Ver comprobante en tamaño completo"
+          <View style={styles.section}>
+            <Text style={[styles.label, { color: theme.textSubtle }]}>Comprobante</Text>
+            {isProcessingReceipt || isUpdatingReceipt ? (
+              <View
+                style={[
+                  styles.receiptStatusBox,
+                  { backgroundColor: theme.surfaceMuted, borderColor: theme.borderLight },
+                ]}
               >
-                <Image
-                  source={{ uri: getReceiptThumbnail(expense.receiptUrl, 800) }}
-                  style={[styles.receiptImage, { backgroundColor: theme.surfaceSecondary }]}
-                  resizeMode="contain"
-                  accessibilityLabel="Comprobante del gasto"
-                />
-                <Text style={[styles.receiptHint, { color: theme.textMuted }]}>Tocá la imagen para verla completa</Text>
+                <ActivityIndicator size="small" color={theme.accentGreen} />
+                <Text style={[styles.receiptStatusText, { color: theme.textSecondary }]}>
+                  {isProcessingReceipt ? 'Optimizando comprobante…' : 'Actualizando comprobante…'}
+                </Text>
+              </View>
+            ) : displayedReceiptUri ? (
+              <View>
+                <TouchableOpacity
+                  onPress={() => setIsReceiptViewerVisible(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Ver comprobante en tamaño completo"
+                >
+                  <Image
+                    source={{ uri: displayedReceiptUri }}
+                    style={[styles.receiptImage, { backgroundColor: theme.surfaceSecondary }]}
+                    resizeMode="contain"
+                    accessibilityLabel="Comprobante del gasto"
+                  />
+                  <Text style={[styles.receiptHint, { color: theme.textMuted }]}>
+                    Tocá la imagen para verla completa
+                  </Text>
+                </TouchableOpacity>
+
+                {expense.hasPendingReceiptUpload && (
+                  <View
+                    style={[
+                      styles.pendingBanner,
+                      { backgroundColor: theme.bannerBg, borderColor: theme.bannerBorder, marginTop: 8 },
+                    ]}
+                  >
+                    <Text style={[styles.pendingBannerText, { color: theme.bannerText }]}>
+                      ⏳ Comprobante en cola de subida offline
+                    </Text>
+                  </View>
+                )}
+
+                <View style={styles.receiptActionsRow}>
+                  <TouchableOpacity
+                    style={[
+                      styles.receiptActionButton,
+                      { backgroundColor: theme.accentBlueSoft, borderColor: theme.accentBlueBorder },
+                    ]}
+                    onPress={() => setReceiptSourceModalVisible(true)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Cambiar comprobante"
+                  >
+                    <Ionicons name="camera-outline" size={16} color={theme.accentBlue} />
+                    <Text style={[styles.receiptActionText, { color: theme.accentBlue }]}>
+                      Cambiar
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[
+                      styles.receiptActionButton,
+                      { backgroundColor: theme.accentRedSoft, borderColor: theme.accentRedBorder },
+                    ]}
+                    onPress={handleRemoveReceipt}
+                    accessibilityRole="button"
+                    accessibilityLabel="Quitar comprobante"
+                  >
+                    <Ionicons name="trash-outline" size={16} color={theme.accentRedText} />
+                    <Text style={[styles.receiptActionText, { color: theme.accentRedText }]}>
+                      Quitar
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ) : (
+              <TouchableOpacity
+                style={[
+                  styles.addReceiptButton,
+                  { backgroundColor: theme.accentGreenSoft, borderColor: theme.accentGreen },
+                ]}
+                onPress={() => setReceiptSourceModalVisible(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Agregar comprobante al gasto"
+              >
+                <Ionicons name="camera-outline" size={18} color={theme.accentGreenText} />
+                <Text style={[styles.addReceiptButtonText, { color: theme.accentGreenText }]}>
+                  Agregar comprobante
+                </Text>
               </TouchableOpacity>
-            </View>
-          )}
+            )}
+          </View>
 
           {expense.hasPendingWrites && (
             <View
@@ -244,8 +477,9 @@ export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditE
           </TouchableOpacity>
         </View>
       </ScrollView>
+
       <Modal
-        visible={isReceiptViewerVisible}
+        visible={isReceiptViewerVisible && Boolean(fullScreenReceiptUri)}
         transparent
         animationType="fade"
         onRequestClose={() => setIsReceiptViewerVisible(false)}
@@ -264,14 +498,145 @@ export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditE
           >
             <Ionicons name="close" size={28} color="#ffffff" />
           </TouchableOpacity>
-          <Image
-            source={{ uri: expense.receiptUrl }}
-            style={styles.receiptFullImage}
-            resizeMode="contain"
-            accessibilityLabel="Comprobante en tamaño completo"
-          />
+          {fullScreenReceiptUri ? (
+            <Image
+              source={{ uri: fullScreenReceiptUri }}
+              style={styles.receiptFullImage}
+              resizeMode="contain"
+              accessibilityLabel="Comprobante en tamaño completo"
+            />
+          ) : null}
         </Pressable>
       </Modal>
+
+      <Modal
+        visible={receiptSourceModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setReceiptSourceModalVisible(false)}
+      >
+        <Pressable style={styles.modalBackdrop} onPress={() => setReceiptSourceModalVisible(false)}>
+          <Pressable
+            style={[styles.permissionDialog, { backgroundColor: theme.surface }]}
+            onPress={(event) => event.stopPropagation()}
+          >
+            <Text style={[styles.permissionTitle, { color: theme.textPrimary }]}>
+              {displayedReceiptUri ? 'Cambiar comprobante' : 'Agregar comprobante'}
+            </Text>
+            <Text style={[styles.permissionBody, { color: theme.textSecondary }]}>
+              Elegí cómo querés capturar o seleccionar el ticket:
+            </Text>
+            <TouchableOpacity
+              style={styles.permissionPrimaryButton}
+              onPress={() => {
+                setReceiptSourceModalVisible(false);
+                handleCustomCameraPress();
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Encuadrar ticket con cámara guiada"
+            >
+              <Text style={styles.permissionPrimaryButtonText}>
+                📷 Encuadrar ticket (cámara guiada)
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.permissionSecondaryButton, { backgroundColor: theme.surfaceSecondary }]}
+              onPress={() => {
+                setReceiptSourceModalVisible(false);
+                handleCameraPress();
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Usar cámara del sistema"
+            >
+              <Text style={[styles.permissionSecondaryButtonText, { color: theme.textPrimary }]}>
+                Cámara del sistema
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.permissionSecondaryButton, { backgroundColor: theme.surfaceSecondary }]}
+              onPress={() => {
+                setReceiptSourceModalVisible(false);
+                handleGalleryPress();
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Elegir de la galería"
+            >
+              <Text style={[styles.permissionSecondaryButtonText, { color: theme.textPrimary }]}>
+                Elegir de la galería
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.permissionCancelButton}
+              onPress={() => setReceiptSourceModalVisible(false)}
+              accessibilityRole="button"
+              accessibilityLabel="Cancelar"
+            >
+              <Text style={[styles.permissionCancelButtonText, { color: theme.textMuted }]}>
+                Cancelar
+              </Text>
+            </TouchableOpacity>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      <Modal
+        visible={prePermissionVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={dismissPrePermission}
+      >
+        <Pressable style={styles.modalBackdrop} onPress={dismissPrePermission}>
+          <Pressable
+            style={[styles.permissionDialog, { backgroundColor: theme.surface }]}
+            onPress={(event) => event.stopPropagation()}
+          >
+            <View style={[styles.permissionIconBadge, { backgroundColor: theme.accentGreenSoft }]}>
+              <Ionicons name="camera-outline" size={28} color={theme.accentGreen} />
+            </View>
+            <Text style={[styles.permissionTitle, { color: theme.textPrimary }]}>
+              Acceso a la cámara
+            </Text>
+            <Text style={[styles.permissionBody, { color: theme.textSecondary }]}>
+              Necesitamos usar la cámara para fotografiar el ticket o comprobante de este gasto.
+            </Text>
+            <TouchableOpacity
+              style={styles.permissionPrimaryButton}
+              onPress={confirmPrePermission}
+              accessibilityRole="button"
+              accessibilityLabel="Continuar y solicitar permiso de cámara"
+            >
+              <Text style={styles.permissionPrimaryButtonText}>Continuar</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.permissionSecondaryButton, { backgroundColor: theme.surfaceSecondary }]}
+              onPress={switchToGalleryFromPrePermission}
+              accessibilityRole="button"
+              accessibilityLabel="Elegir de la galería"
+            >
+              <Text style={[styles.permissionSecondaryButtonText, { color: theme.textPrimary }]}>
+                Elegir de la galería
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.permissionCancelButton}
+              onPress={dismissPrePermission}
+              accessibilityRole="button"
+              accessibilityLabel="Cancelar"
+            >
+              <Text style={[styles.permissionCancelButtonText, { color: theme.textMuted }]}>
+                Ahora no
+              </Text>
+            </TouchableOpacity>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      <TicketCameraModal
+        visible={customCameraVisible}
+        onClose={closeCustomCamera}
+        onCapture={handleCustomCameraCapture}
+        onSwitchToSystemCamera={switchToSystemCamera}
+      />
     </SafeAreaView>
   );
 }
@@ -410,6 +775,53 @@ const styles = StyleSheet.create({
     marginTop: 6,
     textAlign: 'center',
   },
+  receiptStatusBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    paddingVertical: 16,
+    borderRadius: 8,
+    borderWidth: 1,
+    marginTop: 4,
+  },
+  receiptStatusText: {
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  receiptActionsRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 10,
+  },
+  receiptActionButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  receiptActionText: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  addReceiptButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 11,
+    borderRadius: 8,
+    borderWidth: 1,
+    marginTop: 4,
+  },
+  addReceiptButtonText: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
   receiptViewerBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.94)',
@@ -487,5 +899,68 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontSize: 16,
     fontWeight: '600',
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.45)',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  permissionDialog: {
+    borderRadius: 16,
+    padding: 22,
+    alignItems: 'center',
+  },
+  permissionIconBadge: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
+  permissionTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  permissionBody: {
+    fontSize: 14,
+    textAlign: 'center',
+    lineHeight: 20,
+    marginBottom: 14,
+  },
+  permissionPrimaryButton: {
+    width: '100%',
+    backgroundColor: '#2b8a3e',
+    borderRadius: 8,
+    paddingVertical: 12,
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  permissionPrimaryButtonText: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  permissionSecondaryButton: {
+    width: '100%',
+    borderRadius: 8,
+    paddingVertical: 11,
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  permissionSecondaryButtonText: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  permissionCancelButton: {
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+  },
+  permissionCancelButtonText: {
+    fontSize: 14,
+    fontWeight: '500',
   },
 });

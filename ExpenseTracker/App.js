@@ -34,7 +34,7 @@ function ExpenseTrackerContent() {
   const [selectedExpenseId, setSelectedExpenseId] = useState(null);
   const [editingExpense, setEditingExpense] = useState(null);
   const [isOffline, setIsOffline] = useState(false);
-  const { expenses, isLoaded: isExpensesLoaded, removeExpense } = useExpenses();
+  const { expenses, isLoaded: isExpensesLoaded, isSyncingReceipts, removeExpense } = useExpenses();
   const { isLoaded: isSettingsLoaded, theme } = useSettings();
   const isLoaded = isExpensesLoaded && isSettingsLoaded;
 
@@ -91,15 +91,27 @@ function ExpenseTrackerContent() {
           accessibilityLabel={`Ver detalle de ${itemTitle}`}
         >
           <Text style={[styles.description, { color: theme.textBody }]}>{itemTitle}</Text>
-          {item.receiptUrl && (
+          {(item.receiptUrl || item.hasPendingReceiptUpload) && (
             <View style={styles.receiptIndicator}>
               <Image
-                source={{ uri: getReceiptThumbnail(item.receiptUrl, 200) }}
+                source={{
+                  uri:
+                    item.hasPendingReceiptUpload && item.pendingReceiptLocalUri
+                      ? item.pendingReceiptLocalUri
+                      : getReceiptThumbnail(item.receiptUrl, 200),
+                }}
                 style={[styles.receiptThumbnail, { backgroundColor: theme.surfaceImage }]}
                 resizeMode="cover"
                 accessibilityLabel={`Miniatura del comprobante de ${itemTitle}`}
               />
-              <Text style={[styles.receiptIndicatorText, { color: theme.textSecondary }]}>Comprobante adjunto</Text>
+              <Text
+                style={[
+                  styles.receiptIndicatorText,
+                  { color: item.hasPendingReceiptUpload ? theme.pendingText : theme.textSecondary },
+                ]}
+              >
+                {item.hasPendingReceiptUpload ? 'Comprobante en cola offline' : 'Comprobante adjunto'}
+              </Text>
             </View>
           )}
           <View style={styles.categoryLabel}>
@@ -158,6 +170,20 @@ function ExpenseTrackerContent() {
         >
           <Ionicons name="cloud-offline-outline" size={16} color={theme.bannerText} />
           <Text style={[styles.offlineBannerText, { color: theme.bannerText }]}>Sin conexión</Text>
+        </View>
+      )}
+      {!isOffline && isSyncingReceipts && (
+        <View
+          style={[
+            styles.offlineBanner,
+            { backgroundColor: theme.accentBlueSoft, borderBottomColor: theme.accentBlueBorder },
+          ]}
+          accessibilityLiveRegion="polite"
+        >
+          <ActivityIndicator size="small" color={theme.accentBlue} />
+          <Text style={[styles.offlineBannerText, { color: theme.accentBlue }]}>
+            Subiendo comprobantes pendientes…
+          </Text>
         </View>
       )}
       {currentScreen === 'welcome' ? (
