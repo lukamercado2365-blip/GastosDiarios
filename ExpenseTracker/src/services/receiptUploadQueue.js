@@ -1,3 +1,4 @@
+// Cola persistente en disco + AsyncStorage para subir comprobantes capturados sin conexión.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Directory, File as ExpoFile, Paths } from 'expo-file-system';
 import { Platform } from 'react-native';
@@ -5,6 +6,7 @@ import { STORAGE_KEYS } from '../constants/storageKeys';
 
 let activeFlushPromise = null;
 
+// Copia el archivo fuera del caché temporal hacia Paths.document para que sobreviva cierres de app.
 export async function persistReceiptFileLocally(uri) {
   if (!uri || Platform.OS === 'web') {
     return uri;
@@ -27,6 +29,7 @@ export async function persistReceiptFileLocally(uri) {
   }
 }
 
+// Elimina del disco la copia local una vez que la foto ya subió a Cloudinary o se borró el gasto
 export async function deleteLocalReceiptFile(localUri) {
   if (!localUri || Platform.OS === 'web' || !String(localUri).includes('pending-receipts')) {
     return;
@@ -42,6 +45,7 @@ export async function deleteLocalReceiptFile(localUri) {
   }
 }
 
+// Lee y guarda en AsyncStorage la lista de comprobantes pendientes de subir
 export async function loadPendingReceiptQueue(storage = AsyncStorage) {
   try {
     const raw = await storage.getItem(STORAGE_KEYS.PENDING_RECEIPT_UPLOADS);
@@ -62,6 +66,7 @@ export async function savePendingReceiptQueue(items, storage = AsyncStorage) {
   return safeItems;
 }
 
+// Guarda la imagen en almacenamiento permanente y agrega el gasto a la cola offline
 export async function enqueuePendingReceiptUpload(
   { expenseId, userId = null, uri, name = 'receipt.jpg', type = 'image/jpeg' },
   storage = AsyncStorage,
@@ -99,6 +104,7 @@ export async function enqueuePendingReceiptUpload(
   return nextQueue;
 }
 
+// Quita un gasto de la cola pendiente y borra su copia local del teléfono
 export async function removePendingReceiptUpload(
   expenseId,
   storage = AsyncStorage,
@@ -116,6 +122,7 @@ export async function removePendingReceiptUpload(
   return nextQueue;
 }
 
+// Sube de a uno los comprobantes pendientes y evita ejecuciones paralelas con activeFlushPromise.
 export async function processPendingReceiptQueue({
   uploadFn,
   updateReceiptFn,

@@ -1,3 +1,4 @@
+// Vista de detalle de un gasto: permite editar campos, eliminarlo y ampliar el comprobante guardado en Cloudinary.
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useExpenses } from '../context/ExpensesContext';
@@ -5,6 +6,7 @@ import CategoryBadge from '../components/CategoryBadge';
 import NewExpenseModal from '../components/NewExpenseModal';
 import { getReceiptThumbnail } from '../services/cloudinary';
 
+// Formatea fechas ISO o YYYY-MM-DD a formato legible DD/MM/AAAA
 function formatDate(dateString) {
   if (!dateString) return 'Sin fecha';
   try {
@@ -21,6 +23,7 @@ function formatDate(dateString) {
 }
 
 export default function ExpenseDetailScreen() {
+  // Busca el gasto por parámetro :id y controla los modales de edición y visor de foto
   const { id } = useParams();
   const navigate = useNavigate();
   const { expenses, updateExpense, removeExpense } = useExpenses();
@@ -29,6 +32,7 @@ export default function ExpenseDetailScreen() {
 
   const expense = expenses.find((item) => String(item.id) === String(id));
 
+  // Vuelve a la página anterior o al listado si entró directo por URL
   const handleBack = () => {
     if (window.history.state?.idx === 0) {
       navigate('/expenses');
@@ -67,6 +71,7 @@ export default function ExpenseDetailScreen() {
 
   const itemTitle = expense.title || expense.description || 'Sin título';
 
+  // Pide confirmación del navegador antes de borrar el gasto
   const handleDelete = () => {
     if (window.confirm(`¿Estás seguro de que querés eliminar "${itemTitle}"?`)) {
       removeExpense(expense.id);
@@ -83,7 +88,8 @@ export default function ExpenseDetailScreen() {
         border: '1px solid #e0e0e0',
       }}
     >
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
+        {/* Encabezado con botones Volver, Editar y Eliminar */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
         <button
           onClick={handleBack}
           className="tap-feedback"
@@ -139,6 +145,7 @@ export default function ExpenseDetailScreen() {
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+        {/* Campos del gasto: descripción, monto, categoría, fecha y notas */}
         <div>
           <span
             style={{
@@ -243,6 +250,7 @@ export default function ExpenseDetailScreen() {
           </div>
         </div>
 
+        {/* Comprobante compartido desde la app móvil (muestra w_800 y abre lightbox al tocar) */}
         {expense.receiptUrl && (
           <div>
             <span
@@ -307,6 +315,7 @@ export default function ExpenseDetailScreen() {
         )}
       </div>
 
+      {/* Modal de edición del gasto */}
       <NewExpenseModal
         isOpen={isEditModalOpen}
         onClose={() => setIsEditModalOpen(false)}
@@ -314,6 +323,7 @@ export default function ExpenseDetailScreen() {
         onSave={(data) => updateExpense(expense.id, data)}
       />
 
+      {/* Visor en pantalla completa (lightbox) con la imagen original de Cloudinary */}
       {isReceiptViewerOpen && expense.receiptUrl && (
         <div
           role="dialog"

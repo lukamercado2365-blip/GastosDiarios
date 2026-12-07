@@ -1,3 +1,4 @@
+// Formulario de alta y edición de gastos: integra portapapeles, cámara/galería, Cloudinary y cola offline.
 import { useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -27,6 +28,7 @@ import { uploadReceipt } from '../services/cloudinary';
 import { formatFileSize } from '../services/receiptImage';
 
 export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense = null }) {
+  // Contextos globales, sensor de portapapeles y selector/cámara de comprobantes
   const { addExpense, updateExpense, queueReceiptUpload, cancelPendingReceiptUpload } = useExpenses();
   const { theme } = useSettings();
   const {
@@ -59,6 +61,7 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
     switchToSystemCamera,
     clearReceipt,
   } = useReceiptPicker();
+  // Estados del formulario (modo alta o edición según venga initialExpense)
   const isEditing = Boolean(initialExpense);
   const [nombre, setNombre] = useState(
     initialExpense ? (initialExpense.title || initialExpense.description || '') : ''
@@ -78,9 +81,11 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
   const [uploadedReceipt, setUploadedReceipt] = useState(null);
   const isSavingRef = useRef(false);
 
+  // Validación mínima antes de habilitar el botón Guardar
   const parsedAmount = Number(monto.replace(',', '.'));
   const isValid = nombre.trim().length > 0 && Number.isFinite(parsedAmount) && parsedAmount > 0 && categoria !== null;
 
+  // Valida campos, sube comprobante a Cloudinary (o lo encola si no hay red) y guarda en Firestore.
   const handleGuardar = async ({ saveWithoutReceipt = false, queueOfflineReceipt = false } = {}) => {
     if (isSavingRef.current) return;
     if (!isValid) {
@@ -202,6 +207,7 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
   const originalSizeLabel = formatFileSize(receipt?.originalSizeBytes);
   const optimizedSizeLabel = formatFileSize(receipt?.optimizedSizeBytes);
 
+  // Calcula qué campos ya escritos se van a pisar si el usuario confirma el pegado del portapapeles
   const willOverwriteMonto = monto.trim().length > 0;
   const willOverwriteNombre = Boolean(detectedExpense?.suggestedTitle) && nombre.trim().length > 0;
   const willOverwriteCategoria = Boolean(detectedExpense?.suggestedCategory) && categoria !== null;
@@ -216,6 +222,7 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
       : `${overwrittenFields.slice(0, -1).join(', ')} y ${overwrittenFields[overwrittenFields.length - 1]}`;
   const hasOverwriteWarning = overwrittenFields.length > 0;
 
+  // Aplica en los inputs los datos detectados del portapapeles tras confirmar en el modal
   const handleApplyDetectedExpense = () => {
     const data = confirmDetectedExpense();
     if (!data) {
@@ -251,6 +258,7 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
 
             <Text style={[styles.title, { color: theme.textPrimary }]}>{isEditing ? 'Editar Gasto' : 'Cargar Gasto'}</Text>
 
+            {/* Botón del sensor Portapapeles y cartel de feedback/error */}
             <View style={styles.clipboardSection}>
               <TouchableOpacity
                 style={[
@@ -300,6 +308,7 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
               ) : null}
             </View>
 
+            {/* Campos de texto del formulario: Nombre, Monto, Categoría y Notas */}
             <View style={styles.inputGroup}>
               <Text style={[styles.label, { color: theme.textSecondary }]}>Nombre del gasto</Text>
               <TextInput
@@ -381,6 +390,7 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
               />
             </View>
 
+            {/* Sección Comprobante: spinner de optimización, vista previa con peso real o botones de captura */}
             <View style={styles.inputGroup}>
               <Text style={[styles.label, { color: theme.textSecondary }]}>Comprobante (opcional)</Text>
 
@@ -489,6 +499,7 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
               )}
             </View>
 
+            {/* Botón principal Guardar / Guardar cambios */}
             <TouchableOpacity
               style={[styles.button, (!isValid || isProcessingReceipt || isSaving) && styles.buttonDisabled]}
               onPress={() => handleGuardar()}
@@ -504,6 +515,7 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
         </ScrollView>
       </KeyboardAvoidingView>
 
+      {/* Modal selector de categoría */}
       <Modal
         visible={categoryMenuVisible}
         transparent
@@ -537,6 +549,7 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
         </Pressable>
       </Modal>
 
+      {/* Modal pre-permiso de cámara: explica por qué se pide acceso y ofrece galería como alternativa */}
       <Modal
         visible={prePermissionVisible}
         transparent
@@ -586,6 +599,7 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
         </Pressable>
       </Modal>
 
+      {/* Modal explicativo previo al primer uso del portapapeles */}
       <Modal
         visible={clipboardPrePermissionVisible}
         transparent
@@ -633,6 +647,7 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
         </Pressable>
       </Modal>
 
+      {/* Modal de confirmación: muestra monto/título/categoría detectados antes de pisar el formulario */}
       <Modal
         visible={clipboardConfirmationVisible && Boolean(detectedExpense)}
         transparent
@@ -722,6 +737,7 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
         </Pressable>
       </Modal>
 
+      {/* Modal Bonus 4: cámara propia con recuadro guía para encuadrar el ticket */}
       <TicketCameraModal
         visible={customCameraVisible}
         onClose={closeCustomCamera}

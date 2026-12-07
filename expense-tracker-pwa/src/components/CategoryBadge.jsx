@@ -1,3 +1,4 @@
+// Etiqueta visual con el nombre y color correspondiente a la categoría del gasto.
 import { getCategory } from '../data/categories';
 
 export default function CategoryBadge({ category }) {

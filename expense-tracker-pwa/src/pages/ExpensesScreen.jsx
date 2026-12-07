@@ -1,3 +1,4 @@
+// Listado completo de gastos en la PWA: permite crear, editar, borrar y ver total acumulado.
 import { useState } from 'react';
 import { useExpenses } from '../context/ExpensesContext';
 import ExpenseCard from '../components/ExpenseCard';
@@ -10,6 +11,7 @@ export default function ExpensesScreen() {
 
   const totalAmount = expenses.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
 
+  // Handlers para abrir el modal en modo alta o edición y delegar el guardado al Context
   const handleOpenCreate = () => {
     setEditingExpense(null);
     setIsModalOpen(true);
@@ -34,6 +36,7 @@ export default function ExpensesScreen() {
 
   return (
     <div>
+      {/* Encabezado del listado + botón de alta */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
         <h2 style={{ margin: 0, fontSize: '1.25rem', color: '#333' }}>Listado de Gastos</h2>
         <button
@@ -45,6 +48,7 @@ export default function ExpensesScreen() {
         </button>
       </div>
 
+      {/* Estado vacío o lista de tarjetas ExpenseCard */}
       {expenses.length === 0 ? (
         <div
           style={{
@@ -77,6 +81,7 @@ export default function ExpensesScreen() {
         </ul>
       )}
 
+      {/* Tarjeta inferior con suma total y modal compartido de alta/edición */}
       <div
         style={{
           display: 'flex',

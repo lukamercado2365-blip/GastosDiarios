@@ -1,3 +1,4 @@
+// Punto de entrada de la PWA: monta React Router y los contextos de ajustes y gastos.
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';

@@ -1,3 +1,4 @@
+// Catálogo de categorías de gasto y helper tolerante por ID, etiqueta o prefijo.
 export const CATEGORIES = [
   { id: 'food', label: 'Alimentación', icon: 'fast-food-outline', color: '#D1495B' },
   { id: 'transport', label: 'Transporte', icon: 'car-outline', color: '#00798C' },

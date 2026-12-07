@@ -1,3 +1,4 @@
+// Pantalla de Ajustes: configura recordatorio diario (horario y prueba) y modo oscuro.
 import React from 'react';
 import {
   Modal,
@@ -17,6 +18,7 @@ import { useDailyReminder } from '../hooks/useDailyReminder';
 import { REMINDER_PRESETS } from '../services/notifications';
 
 export default function SettingsScreen({ onNavigateBack }) {
+  // Conecta tema oscuro global y lógica completa del recordatorio diario (permiso + horarios + prueba)
   const { settings, theme, setDarkMode } = useSettings();
   const {
     isSupported,
@@ -47,7 +49,9 @@ export default function SettingsScreen({ onNavigateBack }) {
 
         <Text style={[styles.title, { color: theme.textTitle }]}>Ajustes</Text>
 
+        {/* Tarjeta principal con Notificaciones (interruptor + horarios + prueba) y Modo oscuro */}
         <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+          {/* Interruptor de recordatorio diario */}
           <View style={styles.settingRow}>
             <View style={styles.settingInfo}>
               <Text style={[styles.settingLabel, { color: theme.textBody }]}>Notificaciones</Text>
@@ -69,6 +73,7 @@ export default function SettingsScreen({ onNavigateBack }) {
             />
           </View>
 
+          {/* Panel expandido con horarios predefinidos y botón de notificación de prueba */}
           {notificationsEnabled && isSupported && (
             <View style={[styles.reminderConfigBox, { borderTopColor: theme.border }]}>
               <Text style={[styles.reminderConfigTitle, { color: theme.textSecondary }]}>
@@ -131,6 +136,7 @@ export default function SettingsScreen({ onNavigateBack }) {
 
           <View style={[styles.divider, { backgroundColor: theme.border }]} />
 
+          {/* Interruptor de modo oscuro global */}
           <View style={styles.settingRow}>
             <Text style={[styles.settingLabel, { color: theme.textBody }]}>Modo oscuro</Text>
             <Switch
@@ -144,6 +150,7 @@ export default function SettingsScreen({ onNavigateBack }) {
         </View>
       </View>
 
+      {/* Modal pre-permiso (just-in-time): explica para qué se piden las notificaciones antes del diálogo nativo */}
       <Modal
         visible={prePermissionVisible}
         transparent

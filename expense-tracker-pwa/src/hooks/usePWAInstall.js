@@ -1,3 +1,4 @@
+// Hook para detectar si la PWA es instalable (evento beforeinstallprompt en Android/Chrome o guía manual en iOS).
 import { useEffect, useState } from 'react';
 
 export function usePWAInstall() {
@@ -6,6 +7,7 @@ export function usePWAInstall() {
   const [isInstalled, setIsInstalled] = useState(false);
   const [isIOS, setIsIOS] = useState(false);
 
+  // Al montar: detecta si ya está instalada, si es iOS (guía manual) y escucha beforeinstallprompt (Android/Chrome)
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
@@ -48,6 +50,7 @@ export function usePWAInstall() {
     };
   }, []);
 
+  // Dispara el diálogo nativo de instalación guardado desde beforeinstallprompt
   const promptInstall = async () => {
     if (!deferredPrompt) return;
     deferredPrompt.prompt();

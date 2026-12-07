@@ -1,11 +1,14 @@
+// Servicio de imágenes: permisos de cámara/galería, cálculo de recorte al recuadro y compresión JPEG.
 import { Linking, Platform } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { File as ExpoFile } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 
+// Límites de optimización: máximo 1200 px de ancho y calidad JPEG 0.6
 export const MAX_RECEIPT_WIDTH = 1200;
 export const RECEIPT_JPEG_QUALITY = 0.6;
 
+// Calcula el peso en bytes a partir de una cadena base64 para medir la compresión resultante
 function getBase64ByteLength(base64) {
   if (!base64 || typeof base64 !== 'string') {
     return null;
@@ -18,6 +21,7 @@ function getBase64ByteLength(base64) {
   return Math.floor((sanitized.length * 3) / 4) - padding;
 }
 
+// Obtiene el tamaño real en disco (nativo) o por Blob (web) del archivo original
 async function getUriFileSize(uri, fallbackSize = null) {
   if (typeof fallbackSize === 'number' && fallbackSize > 0) {
     return fallbackSize;
@@ -51,6 +55,7 @@ async function getUriFileSize(uri, fallbackSize = null) {
   }
 }
 
+// Convierte bytes a texto legible ("74.2 KB", "2.64 MB") para mostrar en la vista previa
 export function formatFileSize(bytes) {
   if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes <= 0) {
     return null;
@@ -64,6 +69,7 @@ export function formatFileSize(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+// Wrappers de permisos y selectores del sistema (expo-image-picker)
 export async function getCameraPermission() {
   return ImagePicker.getCameraPermissionsAsync();
 }
@@ -171,11 +177,13 @@ export async function optimizeReceiptImage(asset) {
 
   try {
     if (hasValidCrop) {
+      // Si viene de la cámara guiada, recorta primero lo que quedó dentro del recuadro
       context.crop(cropRect);
     }
 
     const effectiveWidth = hasValidCrop ? cropRect.width : originalWidth;
     if (effectiveWidth > MAX_RECEIPT_WIDTH) {
+      // Solo achica si supera los 1200 px; nunca agranda fotos más chicas
       context.resize({ width: MAX_RECEIPT_WIDTH });
     }
 

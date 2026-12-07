@@ -1,3 +1,4 @@
+// Hook que vincula Ajustes con notificaciones diarias: permisos just-in-time, horarios y prueba.
 import { useCallback, useEffect, useState } from 'react';
 import { Alert } from 'react-native';
 import { useSettings } from '../context/SettingsContext';
@@ -16,6 +17,7 @@ import {
 } from '../services/notifications';
 
 export function useDailyReminder() {
+  // Ajustes globales + estados locales de horario, espera, modal previo y mensaje de feedback
   const { settings, isLoaded, setNotifications } = useSettings();
   const [reminderTime, setReminderTime] = useState(DEFAULT_REMINDER_TIME);
   const [isUpdating, setIsUpdating] = useState(false);
@@ -23,6 +25,7 @@ export function useDailyReminder() {
   const [feedbackMessage, setFeedbackMessage] = useState('');
   const isSupported = isNotificationsSupported();
 
+  // Al iniciar: carga de AsyncStorage la hora guardada del recordatorio
   useEffect(() => {
     let mounted = true;
     loadReminderTime().then((loadedTime) => {
@@ -36,6 +39,7 @@ export function useDailyReminder() {
   }, []);
 
   // Si las notificaciones están activas y ya contamos con permiso, aseguramos que el recordatorio diario exista.
+  // Al iniciar: carga de AsyncStorage la hora guardada del recordatorio
   useEffect(() => {
     if (!isLoaded || !isSupported || !settings.notifications) {
       return;
@@ -74,6 +78,7 @@ export function useDailyReminder() {
     );
   }, []);
 
+  // Programa el recordatorio diario y actualiza el estado global + mensaje visual
   const enableWithSchedule = useCallback(async (targetTime) => {
     setIsUpdating(true);
     setFeedbackMessage('');
@@ -89,6 +94,7 @@ export function useDailyReminder() {
     }
   }, [setNotifications]);
 
+  // Activa o desactiva el recordatorio; si falta permiso, abre el modal explicativo antes del sistema.
   const handleToggleNotifications = useCallback(async (nextValue) => {
     setFeedbackMessage('');
 
@@ -132,6 +138,7 @@ export function useDailyReminder() {
     }
   }, [enableWithSchedule, isSupported, reminderTime, setNotifications, showDeniedAlert]);
 
+  // Se ejecuta cuando acepta nuestro modal previo y dispara el diálogo nativo de permiso
   const confirmPrePermission = useCallback(async () => {
     setPrePermissionVisible(false);
     setIsUpdating(true);
@@ -157,6 +164,7 @@ export function useDailyReminder() {
     setNotifications(false);
   }, [setNotifications]);
 
+  // Cambia el horario elegido y reprograma la notificación si estaba activada
   const handleSelectReminderTime = useCallback(async (nextTime) => {
     setIsUpdating(true);
     setFeedbackMessage('');
@@ -178,6 +186,7 @@ export function useDailyReminder() {
     }
   }, [isSupported, settings.notifications]);
 
+  // Envía una notificación de prueba inmediata (o pide permiso primero si falta)
   const handleSendTestNotification = useCallback(async () => {
     if (!isSupported) {
       setFeedbackMessage('Las notificaciones de prueba solo están disponibles en Android o iOS.');

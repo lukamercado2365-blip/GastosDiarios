@@ -1,3 +1,4 @@
+// Punto de entrada principal de la app móvil: envuelve con Providers, maneja navegación y muestra el listado de gastos.
 import { useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import {
@@ -30,14 +31,18 @@ function formatAmount(amount) {
 }
 
 function ExpenseTrackerContent() {
+  // Estados de navegación manual y gasto seleccionado/en edición
   const [currentScreen, setCurrentScreen] = useState('welcome');
   const [selectedExpenseId, setSelectedExpenseId] = useState(null);
   const [editingExpense, setEditingExpense] = useState(null);
   const [isOffline, setIsOffline] = useState(false);
+
+  // Datos y acciones de Firestore/cola offline y ajustes visuales
   const { expenses, isLoaded: isExpensesLoaded, isSyncingReceipts, removeExpense } = useExpenses();
   const { isLoaded: isSettingsLoaded, theme } = useSettings();
   const isLoaded = isExpensesLoaded && isSettingsLoaded;
 
+  // Detecta pérdida o recuperación de red para mostrar el banner de "Sin conexión".
   useEffect(() => {
     const unsubscribe = NetInfo.addEventListener((state) => {
       setIsOffline(state.isConnected === false || state.isInternetReachable === false);
@@ -45,6 +50,7 @@ function ExpenseTrackerContent() {
     return () => unsubscribe();
   }, []);
 
+  // Maneja el botón físico Atrás en Android para volver al listado desde subpantallas.
   useEffect(() => {
     if (Platform.OS !== 'android') {
       return undefined;
@@ -62,6 +68,7 @@ function ExpenseTrackerContent() {
     return () => backSubscription.remove();
   }, [currentScreen]);
 
+  // Pide confirmación antes de borrar un gasto y su posible comprobante pendiente
   const handleConfirmDelete = (id, title) => {
     Alert.alert(
       'Eliminar gasto',
@@ -73,11 +80,13 @@ function ExpenseTrackerContent() {
     );
   };
 
+  // Abre la pantalla de detalle pasando el ID del gasto elegido
   const handleOpenDetail = (id) => {
     setSelectedExpenseId(id);
     setCurrentScreen('detail');
   };
 
+  // Dibuja cada tarjeta de gasto dentro del FlatList (título, miniatura, categoría y monto)
   const renderItem = ({ item }) => {
     const categoryInfo = getCategory(item.category);
     const itemTitle = item.title || item.description || 'Sin título';
@@ -93,6 +102,7 @@ function ExpenseTrackerContent() {
           <Text style={[styles.description, { color: theme.textBody }]}>{itemTitle}</Text>
           {(item.receiptUrl || item.hasPendingReceiptUpload) && (
             <View style={styles.receiptIndicator}>
+              {/* Si hay una subida pendiente en cola offline, prioriza la foto local */}
               <Image
                 source={{
                   uri:
@@ -144,8 +154,10 @@ function ExpenseTrackerContent() {
     );
   };
 
+  // Suma el total gastado para mostrarlo en el pie del listado
   const totalAmount = expenses.reduce((total, expense) => total + (Number(expense.amount) || 0), 0);
 
+  // Pantalla de carga inicial mientras se inicializan Firebase y AsyncStorage
   if (!isLoaded) {
     return (
       <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
@@ -160,6 +172,7 @@ function ExpenseTrackerContent() {
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
       <StatusBar style={theme.statusBarStyle} />
+      {/* Banners superiores: aviso sin internet o progreso de fotos en cola */}
       {isOffline && (
         <View
           style={[
@@ -186,6 +199,7 @@ function ExpenseTrackerContent() {
           </Text>
         </View>
       )}
+      {/* Navegación por estado entre Bienvenida, Formulario, Detalle, Ajustes y Listado */}
       {currentScreen === 'welcome' ? (
         <WelcomeScreen onNavigateToExpenses={() => setCurrentScreen('expenses')} />
       ) : currentScreen === 'form' ? (
@@ -233,12 +247,14 @@ function ExpenseTrackerContent() {
           </TouchableOpacity>
 
           {expenses.length === 0 ? (
+            // Estado vacío cuando todavía no hay gastos cargados
             <View style={[styles.emptyContainer, { backgroundColor: theme.surface, borderColor: theme.border }]}>
               <Ionicons name="receipt-outline" size={48} color={theme.disabledText} />
               <Text style={[styles.emptyTitle, { color: theme.textPrimary }]}>Todavía no registraste gastos</Text>
               <Text style={[styles.emptySubtitle, { color: theme.textMuted }]}>Presioná &quot;Cargar gasto&quot; para registrar el primero.</Text>
             </View>
           ) : (
+            // Listado virtualizado de gastos con tarjeta de total al final
             <FlatList
               data={expenses}
               keyExtractor={(item) => String(item.id)}
@@ -258,6 +274,7 @@ function ExpenseTrackerContent() {
   );
 }
 
+// Componente raíz: envuelve toda la app con los contextos globales de gastos y ajustes
 export default function App() {
   return (
     <ExpensesProvider>

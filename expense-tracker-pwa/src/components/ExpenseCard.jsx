@@ -1,3 +1,4 @@
+// Tarjeta de gasto en lista: muestra estado de sincronización, miniatura w_200 de Cloudinary y enlace al detalle.
 import { Link } from 'react-router-dom';
 import CategoryBadge from './CategoryBadge';
 import { getReceiptThumbnail } from '../services/cloudinary';
@@ -27,6 +28,7 @@ export default function ExpenseCard({ expense, onDelete, onEdit }) {
         color: 'inherit',
       }}
     >
+      {/* Área clickeable izquierda: título, miniatura Cloudinary, categoría y aviso si está pendiente offline */}
       <Link
         to={`/expenses/${expense.id}`}
         style={{
@@ -48,6 +50,7 @@ export default function ExpenseCard({ expense, onDelete, onEdit }) {
         >
           {itemTitle}
         </span>
+        {/* Miniatura optimizada w_200 si el gasto tiene comprobante subido desde el celular */}
         {expense.receiptUrl && (
           <div
             style={{
@@ -91,6 +94,7 @@ export default function ExpenseCard({ expense, onDelete, onEdit }) {
           </span>
         )}
       </Link>
+      {/* Zona derecha: importe y botones opcionales de editar y eliminar */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
         <span
           style={{

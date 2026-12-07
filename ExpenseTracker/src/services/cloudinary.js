@@ -1,6 +1,8 @@
+// Servicio de Cloudinary: subida de comprobantes con preset unsigned y URLs redimensionadas.
 import { fetch as expoFetch } from 'expo/fetch';
 import { File as ExpoFile } from 'expo-file-system';
 
+// Credenciales públicas de Cloudinary desde .env (sin API Key ni Secret en el cliente)
 const CLOUD_NAME = process.env.EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME;
 const UPLOAD_PRESET = process.env.EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
 
@@ -38,11 +40,13 @@ export async function uploadReceipt(file) {
     throw new Error('No se proporcionó una imagen válida para subir.');
   }
 
+  // Prepara el archivo local como FormData junto al upload_preset unsigned
   const uploadFile = new ExpoFile(filePayload.uri);
   const formData = new FormData();
   formData.append('file', uploadFile, filePayload.name);
   formData.append('upload_preset', UPLOAD_PRESET);
 
+  // Envía la imagen por POST HTTP a Cloudinary y distingue errores de red para mostrar mensajes claros
   let response;
   try {
     response = await expoFetch(
@@ -82,5 +86,6 @@ export async function uploadReceipt(file) {
     throw new Error('Cloudinary no devolvió una secure_url válida.');
   }
 
+  // Devuelve solo la URL segura (secure_url) que luego se guarda en Firestore
   return data.secure_url;
 }

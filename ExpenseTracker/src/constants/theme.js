@@ -1,3 +1,4 @@
+// Paletas de colores para el modo claro y el modo oscuro usadas por todas las pantallas.
 export const LIGHT_THEME = {
   isDark: false,
   statusBarStyle: 'dark',

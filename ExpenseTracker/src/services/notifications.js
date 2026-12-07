@@ -1,5 +1,7 @@
+// Servicio de notificaciones locales diarias con expo-notifications y fallback seguro para Expo Go.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
+import { AndroidImportance } from 'expo-notifications';
 import { Linking, Platform } from 'react-native';
 import { STORAGE_KEYS } from '../constants/storageKeys';
 
@@ -14,6 +16,7 @@ export const REMINDER_PRESETS = [
   { label: '21:30', hour: 21, minute: 30 },
 ];
 
+// Configura cómo se muestran las notificaciones si llegan mientras la app está abierta
 try {
   if (Platform.OS !== 'web' && typeof Notifications.setNotificationHandler === 'function') {
     Notifications.setNotificationHandler({
@@ -33,6 +36,7 @@ export function isNotificationsSupported() {
   return Platform.OS !== 'web';
 }
 
+// Convierte hora y minuto en texto HH:MM
 export function formatReminderTime(time = DEFAULT_REMINDER_TIME) {
   const hour = String(Number.isFinite(time?.hour) ? time.hour : DEFAULT_REMINDER_TIME.hour).padStart(2, '0');
   const minute = String(Number.isFinite(time?.minute) ? time.minute : DEFAULT_REMINDER_TIME.minute).padStart(2, '0');
@@ -41,6 +45,7 @@ export function formatReminderTime(time = DEFAULT_REMINDER_TIME) {
 
 let androidChannelUnavailable = false;
 
+// Crea el canal de notificaciones requerido en Android (y tolera limitaciones de Expo Go)
 async function ensureAndroidChannel() {
   if (
     androidChannelUnavailable ||
@@ -50,10 +55,11 @@ async function ensureAndroidChannel() {
     return false;
   }
 
+  // Crea el canal si Android y el dispositivo lo permiten; si Expo Go falla, usa canal por defecto
   try {
     await Notifications.setNotificationChannelAsync(ANDROID_CHANNEL_ID, {
       name: 'Recordatorios diarios',
-      importance: Notifications.AndroidImportance?.DEFAULT ?? 3,
+      importance: AndroidImportance?.DEFAULT ?? 3,
       vibrationPattern: [0, 250, 250, 250],
       lightColor: '#2b8a3e',
     });
@@ -69,6 +75,7 @@ async function ensureAndroidChannel() {
   }
 }
 
+// Consulta y solicita permisos de notificaciones al sistema operativo
 export async function getNotificationPermission() {
   if (!isNotificationsSupported()) {
     return { granted: false, status: 'unavailable', canAskAgain: false };
@@ -91,6 +98,7 @@ export async function openDeviceSettings() {
   return Linking.openSettings();
 }
 
+// Lee y persiste el horario elegido para el recordatorio en AsyncStorage
 export async function loadReminderTime(storage = AsyncStorage) {
   try {
     const raw = await storage.getItem(STORAGE_KEYS.NOTIFICATION_REMINDER_TIME);
@@ -125,6 +133,7 @@ export async function saveReminderTime(time, storage = AsyncStorage) {
   return normalized;
 }
 
+// Cancela cualquier recordatorio programado anterior usando el ID guardado
 export async function cancelDailyExpenseReminder(storage = AsyncStorage) {
   try {
     const existingId = await storage.getItem(STORAGE_KEYS.NOTIFICATION_REMINDER_ID);
@@ -142,6 +151,7 @@ export async function cancelDailyExpenseReminder(storage = AsyncStorage) {
   }
 }
 
+// Programa el recordatorio diario repetitivo y guarda su ID para poder cancelarlo luego.
 export async function scheduleDailyExpenseReminder(
   hour = DEFAULT_REMINDER_TIME.hour,
   minute = DEFAULT_REMINDER_TIME.minute,
@@ -173,6 +183,7 @@ export async function scheduleDailyExpenseReminder(
   return identifier;
 }
 
+// Dispara una notificación local de prueba a los 2 segundos.
 export async function sendTestNotificationNow() {
   if (!isNotificationsSupported()) {
     return null;

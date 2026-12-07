@@ -1,3 +1,4 @@
+// Contexto global de preferencias (notificaciones y modo oscuro), sincronizadas con AsyncStorage.
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { STORAGE_KEYS } from '../constants/storageKeys';
@@ -5,6 +6,7 @@ import { getTheme } from '../constants/theme';
 
 const SettingsContext = createContext(null);
 
+// Valores iniciales si es la primera vez que se abre la app
 const DEFAULT_SETTINGS = {
   notifications: true,
   darkMode: false,
@@ -15,6 +17,7 @@ export function SettingsProvider({ children }) {
   const [isLoaded, setIsLoaded] = useState(false);
   const [hydrationFailed, setHydrationFailed] = useState(false);
 
+  // Al montar: lee las preferencias guardadas en AsyncStorage
   useEffect(() => {
     let isMounted = true;
 
@@ -63,6 +66,7 @@ export function SettingsProvider({ children }) {
     };
   }, []);
 
+  // Persiste cambios recién después de terminar la carga inicial para no pisar datos guardados.
   useEffect(() => {
     if (!isLoaded || hydrationFailed) {
       return;
@@ -79,6 +83,7 @@ export function SettingsProvider({ children }) {
     saveSettings();
   }, [settings, isLoaded, hydrationFailed]);
 
+  // Acciones públicas para cambiar ajustes y paleta de tema actual (claro/oscuro)
   const setNotifications = (value) => {
     setSettings((prev) => ({ ...prev, notifications: Boolean(value) }));
   };

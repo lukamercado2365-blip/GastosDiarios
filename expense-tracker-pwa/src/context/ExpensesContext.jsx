@@ -1,3 +1,4 @@
+// Contexto de gastos de la PWA: sincroniza con Firestore (IndexedDB offline + hasPendingWrites) o usa localStorage si falta configuración.
 import { createContext, useContext, useEffect, useState } from 'react';
 import { onAuthStateChanged, signInAnonymously } from 'firebase/auth';
 import {
@@ -16,6 +17,7 @@ import { auth, db, isFirebaseConfigured } from '../services/firebase';
 
 const ExpensesContext = createContext(null);
 
+// Gastos iniciales de respaldo cuando no hay configuración de Firebase o primer inicio offline sin datos.
 const INITIAL_EXPENSES_DATA = [
   {
     id: '1',
@@ -46,6 +48,7 @@ const INITIAL_EXPENSES_DATA = [
   },
 ];
 
+// Helpers para apuntar a la subcolección privada del usuario y normalizar datos antes de guardar
 function getExpensesCollection(uid) {
   return uid ? collection(db, 'users', uid, 'expenses') : collection(db, 'expenses');
 }
@@ -104,6 +107,7 @@ export function ExpensesProvider({ children }) {
   const [userId, setUserId] = useState(null);
   const [authReady, setAuthReady] = useState(() => !isFirebaseConfigured);
 
+  // 1. Inicia sesión anónima en Firebase Auth para tener un uid propio
   useEffect(() => {
     if (!isFirebaseConfigured || !auth) {
       return undefined;
@@ -122,6 +126,7 @@ export function ExpensesProvider({ children }) {
     });
   }, []);
 
+  // 2. Escucha gastos en tiempo real; includeMetadataChanges marca ítems offline (hasPendingWrites)
   useEffect(() => {
     if (!authReady || !isFirebaseConfigured || !db) {
       return undefined;
@@ -150,6 +155,7 @@ export function ExpensesProvider({ children }) {
     );
   }, [authReady, userId]);
 
+  // 3. Si Firebase no está configurado, respalda los gastos en localStorage
   useEffect(() => {
     if (isFirebaseConfigured) {
       return;
@@ -162,6 +168,7 @@ export function ExpensesProvider({ children }) {
     }
   }, [expenses]);
 
+  // CRUD: alta, edición y borrado en Firestore (o en memoria + localStorage si falta configuración)
   const addExpense = (data) => {
     const payload = normalizeExpensePayload(data);
 

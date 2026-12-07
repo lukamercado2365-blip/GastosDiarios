@@ -1,3 +1,4 @@
+// Datos de ejemplo heredados de prototipos iniciales (sin uso activo cuando hay Firestore/localStorage).
 export const EXPENSE_CATEGORIES = [
   { id: 'food', label: 'Alimentos', icon: 'fast-food-outline', color: '#D1495B' },
   { id: 'transport', label: 'Transporte', icon: 'car-outline', color: '#00798C' },

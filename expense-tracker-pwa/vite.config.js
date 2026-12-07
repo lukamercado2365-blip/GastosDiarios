@@ -1,3 +1,4 @@
+// Configuración de Vite y del Service Worker PWA (precache offline y fallback SPA).
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'

@@ -1,3 +1,4 @@
+// Pantalla de detalle: muestra datos del gasto, copia resumen y permite ver/cambiar/quitar el comprobante.
 import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
@@ -22,6 +23,7 @@ import { useClipboard } from '../hooks/useClipboard';
 import { useReceiptPicker } from '../hooks/useReceiptPicker';
 import { getReceiptThumbnail, uploadReceipt } from '../services/cloudinary';
 
+// Helpers locales de formato para moneda argentina y fechas DD/MM/AAAA
 function formatAmount(amount) {
   return `$${Number(amount).toLocaleString('es-AR')}`;
 }
@@ -41,6 +43,7 @@ function formatDate(dateString) {
   return dateString;
 }
 
+// Sube o encola offline un comprobante nuevo y actualiza receiptUrl del gasto con updateDoc.
 async function attachReceiptToExpense({
   targetId,
   optimized,
@@ -122,6 +125,7 @@ async function attachReceiptToExpense({
 }
 
 export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditExpense }) {
+  // Conecta gastos, tema y portapapeles (copiar resumen)
   const {
     expenses,
     removeExpense,
@@ -149,6 +153,7 @@ export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditE
     [expenseId, cancelPendingReceiptUpload, queueReceiptUpload, updateExpenseReceipt]
   );
 
+  // Hook de cámara/galería: al elegir o fotografiar un ticket, dispara uploadAndAttachReceipt
   const {
     isProcessing: isProcessingReceipt,
     prePermissionVisible,
@@ -167,6 +172,7 @@ export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditE
   // El detalle recibe solo el id por parámetro y busca el gasto en el Context
   const expense = expenses.find((item) => String(item.id) === String(expenseId));
 
+  // Borra el gasto de Firestore y vuelve al listado tras confirmación
   const handleDelete = () => {
     if (!expense) return;
     const itemTitle = expense.title || expense.description || 'este gasto';
@@ -188,6 +194,7 @@ export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditE
     );
   };
 
+  // Limpia receiptUrl del gasto y borra cualquier archivo pendiente de la cola offline
   const handleRemoveReceipt = () => {
     if (!expense) return;
 
@@ -231,6 +238,7 @@ export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditE
     );
   }
 
+  // Prioriza la foto local si sigue en cola offline; sino pide variante w_800 de Cloudinary para el detalle
   const categoryInfo = getCategory(expense.category);
   const itemTitle = expense.title || expense.description || 'Sin título';
   const displayedReceiptUri =
@@ -244,6 +252,7 @@ export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditE
       ? expense.pendingReceiptLocalUri
       : expense.receiptUrl || expense.pendingReceiptLocalUri || null;
 
+  // Copia un resumen en una línea del gasto al portapapeles
   const handleCopySummary = async () => {
     const summary = `${itemTitle} · ${formatAmount(expense.amount)} · ${categoryInfo.label} · ${formatDate(expense.createdAt || expense.date)}`;
     const copied = await copyToClipboard(summary);
@@ -256,6 +265,7 @@ export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditE
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.backgroundAlt }]}>
       <ScrollView contentContainerStyle={styles.container}>
         <View style={[styles.card, { backgroundColor: theme.surface }]}>
+          {/* Encabezado con Volver, Editar y Eliminar */}
           <View style={[styles.header, { borderBottomColor: theme.borderSubtle }]}>
             <TouchableOpacity
               style={styles.backButton}
@@ -340,6 +350,7 @@ export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditE
             </View>
           </View>
 
+          {/* Bloque Comprobante: imagen w_800 o foto local en cola + acciones Cambiar/Quitar/Agregar */}
           <View style={styles.section}>
             <Text style={[styles.label, { color: theme.textSubtle }]}>Comprobante</Text>
             {isProcessingReceipt || isUpdatingReceipt ? (
@@ -447,6 +458,7 @@ export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditE
             </View>
           )}
 
+          {/* Botón para copiar un resumen rápido al portapapeles */}
           <TouchableOpacity
             style={[
               styles.copySummaryButton,
@@ -478,6 +490,7 @@ export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditE
         </View>
       </ScrollView>
 
+      {/* Modal visor en pantalla completa del comprobante */}
       <Modal
         visible={isReceiptViewerVisible && Boolean(fullScreenReceiptUri)}
         transparent
@@ -509,6 +522,7 @@ export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditE
         </Pressable>
       </Modal>
 
+      {/* Modal para elegir origen del comprobante (cámara guiada, cámara del sistema o galería) */}
       <Modal
         visible={receiptSourceModalVisible}
         transparent
@@ -579,6 +593,7 @@ export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditE
         </Pressable>
       </Modal>
 
+      {/* Modal pre-permiso de cámara antes de solicitar el permiso al sistema */}
       <Modal
         visible={prePermissionVisible}
         transparent

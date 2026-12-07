@@ -24,6 +24,7 @@ function TicketCameraModalContent({
   onCapture,
   onSwitchToSystemCamera,
 }) {
+  // Refs y estados para cámara, flash, carga segura del preview y medición de coordenadas
   const cameraRef = useRef(null);
   const rafRef = useRef(null);
   const [torchEnabled, setTorchEnabled] = useState(false);
@@ -38,6 +39,7 @@ function TicketCameraModalContent({
     ticketFrame: { x: 0, y: 0, width: 0, height: 0 },
   });
 
+  // Espera a que el modal termine de mostrarse/medirse antes de montar CameraView (evita recorte en Android)
   useEffect(() => {
     // Respaldo por si `onShow` no se dispara en algún entorno (ej. Web).
     const fallbackTimer = setTimeout(() => {
@@ -63,6 +65,7 @@ function TicketCameraModalContent({
     });
   }, []);
 
+  // Registra el tamaño de la vista y la posición del marco guía en pantalla
   const handleContainerLayout = useCallback((event) => {
     const { width, height } = event.nativeEvent.layout;
     if (width > 0 && height > 0) {
@@ -108,6 +111,7 @@ function TicketCameraModalContent({
     [handleClose, onSwitchToSystemCamera]
   );
 
+  // Captura la foto en máxima calidad y calcula el recorte exacto al marco verde
   const handleTakePicture = async () => {
     if (!cameraRef.current || isTakingPicture) {
       return;
@@ -120,6 +124,7 @@ function TicketCameraModalContent({
       });
 
       if (photo?.uri) {
+        // Suma las posiciones medidas en pantalla y calcula el recorte exacto dentro de la foto.
         const { overlay, frameContainer, maskMiddleRow, ticketFrame } = layoutRectsRef.current;
         const frameRect = {
           x: overlay.x + frameContainer.x + maskMiddleRow.x + ticketFrame.x,
@@ -172,6 +177,7 @@ function TicketCameraModalContent({
       onRequestClose={handleClose}
     >
       <View style={styles.container} onLayout={handleContainerLayout}>
+        {/* 1. Preview en vivo de la cámara trasera (solo se monta cuando el modal ya está medido) */}
         {shouldMountCamera ? (
           <CameraView
             ref={cameraRef}
@@ -193,6 +199,7 @@ function TicketCameraModalContent({
           </View>
         ) : null}
 
+        {/* 2. Capa superpuesta: barra superior, recuadro guía del ticket y botón disparador */}
         <SafeAreaView
           style={styles.overlay}
           pointerEvents="box-none"

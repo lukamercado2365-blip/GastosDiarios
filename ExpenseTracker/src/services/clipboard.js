@@ -1,7 +1,9 @@
+// Servicio del sensor Portapapeles: lectura/escritura segura y parseo de monto, título y categoría.
 import { Platform } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { CATEGORIES } from '../data/categories';
 
+// Límites de seguridad y expresiones regulares para detectar montos, fechas y códigos largos
 const MAX_SUGGESTED_TITLE_LENGTH = 60;
 const MAX_REASONABLE_AMOUNT = 999999999;
 
@@ -10,6 +12,7 @@ const CURRENCY_SUFFIX_REGEX = /(\d[\d.,]*)\s*(?:ARS|pesos)\b/gi;
 const DATE_OR_TIME_REGEX = /\b\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?\b|\b\d{1,2}:\d{2}(?::\d{2})?\b/g;
 const LONG_DIGITS_REGEX = /\b\d{10,}\b/g;
 
+// Construye un error tipado por código para que el hook muestre el mensaje correcto según la falla
 function createClipboardError(code, message) {
   const error = new Error(message);
   error.code = code;
@@ -82,6 +85,7 @@ function normalizeNumericToken(rawToken) {
   return Math.round(value * 100) / 100;
 }
 
+// Busca el primer importe en el texto copiado (primero con moneda, sino número suelto válido)
 function findAmountMatch(text) {
   if (!text || typeof text !== 'string') {
     return null;
@@ -126,6 +130,7 @@ function findAmountMatch(text) {
   return null;
 }
 
+// Normaliza texto (sin tildes ni mayúsculas) y limpia separadores para inferir título y categoría
 function normalizeForCategoryMatch(value) {
   return String(value || '')
     .trim()
@@ -162,6 +167,7 @@ function cleanTextSegment(segment) {
   return /[a-zA-ZáéíóúÁÉÍÓÚñÑüÜ]{2,}/.test(cleaned) ? cleaned : '';
 }
 
+// Separa el texto restante en bloques para proponer un título limpio y detectar si coincide una categoría
 function parseTextSegments(text) {
   if (!text || typeof text !== 'string') {
     return { suggestedTitle: '', suggestedCategory: null };

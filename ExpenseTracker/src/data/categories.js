@@ -1,3 +1,4 @@
+// Catálogo compartido de categorías de gastos (ícono y color) con búsqueda tolerante.
 export const CATEGORIES = [
   { id: 'food', label: 'Alimentación', icon: 'fast-food-outline', color: '#D1495B' },
   { id: 'transport', label: 'Transporte', icon: 'car-outline', color: '#00798C' },

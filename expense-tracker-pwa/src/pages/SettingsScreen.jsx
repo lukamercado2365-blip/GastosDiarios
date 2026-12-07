@@ -1,3 +1,4 @@
+// Pantalla de Ajustes de la PWA: estado de instalación e interruptor de notificaciones.
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { useSettings } from '../context/SettingsContext';
 import InstallBanner from '../components/InstallBanner';
@@ -10,6 +11,7 @@ export default function SettingsScreen() {
     <div>
       <h2 style={{ fontSize: '1.25rem', color: '#333', marginBottom: '1rem' }}>Ajustes</h2>
 
+      {/* Banner para instalar la PWA si el navegador lo permite */}
       <InstallBanner
         isInstallable={isInstallable}
         isInstalled={isInstalled}
@@ -17,6 +19,7 @@ export default function SettingsScreen() {
         onInstall={promptInstall}
       />
 
+      {/* Tarjeta con estado actual (instalada, instalable o web) */}
       <div
         style={{
           backgroundColor: '#ffffff',
@@ -36,6 +39,7 @@ export default function SettingsScreen() {
         </p>
       </div>
 
+      {/* Tarjeta con preferencia de notificaciones persistida en localStorage */}
       <div
         style={{
           backgroundColor: '#ffffff',

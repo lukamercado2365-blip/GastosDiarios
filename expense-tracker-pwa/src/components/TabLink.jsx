@@ -1,3 +1,4 @@
+// Enlace reutilizable para cada pestaña de la barra inferior con estado activo.
 import { NavLink } from 'react-router-dom';
 
 export default function TabLink({ to, label, end }) {

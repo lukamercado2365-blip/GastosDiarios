@@ -1,9 +1,11 @@
+// Pantalla de bienvenida: resume total y cantidad de movimientos antes de ir al listado.
 import React from 'react';
 import { StyleSheet, Text, View, Pressable } from 'react-native';
 import { useExpenses } from '../context/ExpensesContext';
 import { useSettings } from '../context/SettingsContext';
 
 export default function WelcomeScreen({ onNavigateToExpenses, onVerGastos }) {
+  // Lee gastos y tema desde Context para calcular resumen total y cantidad de movimientos
   const handlePress = onNavigateToExpenses || onVerGastos;
   const { expenses } = useExpenses();
   const { theme } = useSettings();
@@ -20,6 +22,7 @@ export default function WelcomeScreen({ onNavigateToExpenses, onVerGastos }) {
           Registrá y controlá tus gastos diarios de forma simple.
         </Text>
 
+        {/* Muestra mensaje vacío o tarjeta verde con el total acumulado */}
         {totalMovements === 0 ? (
           <View
             style={[
@@ -41,6 +44,7 @@ export default function WelcomeScreen({ onNavigateToExpenses, onVerGastos }) {
           </View>
         )}
 
+        {/* Botón principal para pasar al listado de gastos */}
         <Pressable
           style={({ pressed }) => [
             styles.button,

@@ -1,7 +1,9 @@
+// Modal (bottom-sheet con <dialog>) de alta/edición rápida de gastos: nombre, monto, categoría y notas.
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CATEGORIES, getCategory } from '../data/categories';
 
+// Formulario interno del modal (se reinicia por key según sea alta o edición)
 function NewExpenseForm({ initialExpense, onClose, onSave }) {
   const isEditing = Boolean(initialExpense);
   const [nombre, setNombre] = useState(
@@ -17,6 +19,7 @@ function NewExpenseForm({ initialExpense, onClose, onSave }) {
     initialExpense?.category ? getCategory(initialExpense.category) : CATEGORIES[0]
   );
 
+  // Valida nombre/monto positivo y envía el gasto normalizado al padre
   const handleSubmit = (e) => {
     e.preventDefault();
     const parsedAmount = parseFloat(monto);
@@ -51,6 +54,7 @@ function NewExpenseForm({ initialExpense, onClose, onSave }) {
         </button>
       </header>
 
+      {/* Campos del formulario: nombre, monto, chips de categoría y notas */}
       <form onSubmit={handleSubmit} className="modal-form">
         <div className="form-group">
           <label htmlFor="expense-name" className="form-label">
@@ -156,9 +160,11 @@ function NewExpenseForm({ initialExpense, onClose, onSave }) {
   );
 }
 
+// Contenedor Portal con <dialog> nativo para abrir/cerrar el modal y cerrar al tocar el fondo
 export default function NewExpenseModal({ isOpen, onClose, onSave, initialExpense = null }) {
   const dialogRef = useRef(null);
 
+  // Sincroniza el estado React isOpen con showModal() / close() del <dialog> HTML
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;

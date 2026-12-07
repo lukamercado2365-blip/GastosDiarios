@@ -1,3 +1,4 @@
+// Contexto de ajustes de la PWA (notificaciones y preferencia darkMode) persistidos en localStorage.
 import { createContext, useContext, useEffect, useState } from 'react';
 import { STORAGE_KEYS } from '../constants/storageKeys';
 
@@ -45,9 +46,11 @@ function readSettings(storage) {
 }
 
 export function SettingsProvider({ children }) {
+  // Inicializa leyendo localStorage de forma síncrona y guarda cada cambio automáticamente
   const [settings, setSettings] = useState(() => readSettings());
   const [isLoaded] = useState(true);
 
+  // Persiste cambios de ajustes en localStorage
   useEffect(() => {
     try {
       globalThis.localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
@@ -73,6 +76,7 @@ export function SettingsProvider({ children }) {
   );
 }
 
+// Hook para consumir los ajustes en cualquier componente de la PWA
 export function useSettings() {
   const context = useContext(SettingsContext);
   if (!context) {

@@ -1,3 +1,4 @@
+// Hook que encapsula permisos de cámara (just-in-time + pre-permission), galería, cámara guiada y optimización.
 import { useCallback, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import {
@@ -10,12 +11,14 @@ import {
 } from '../services/receiptImage';
 
 export function useReceiptPicker({ onReceiptSelected } = {}) {
+  // Estados de la foto optimizada, procesamiento, modal pre-permiso y cámara guiada (Bonus 4)
   const [receipt, setReceipt] = useState(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [prePermissionVisible, setPrePermissionVisible] = useState(false);
   const [customCameraVisible, setCustomCameraVisible] = useState(false);
   const pendingCameraModeRef = useRef('system');
 
+  // Optimiza la foto elegida (máx. 1200px, JPEG 0.6) y notifica al formulario o detalle
   const optimizeAndSelectAsset = useCallback(async (asset) => {
     if (!asset?.uri) {
       return null;
@@ -48,6 +51,7 @@ export function useReceiptPicker({ onReceiptSelected } = {}) {
     return optimizeAndSelectAsset(result.assets[0]);
   }, [optimizeAndSelectAsset]);
 
+  // Abre la galería del teléfono (también funciona como alternativa si se niega la cámara)
   const handleGalleryPress = useCallback(async () => {
     try {
       const result = await openGalleryPicker();
@@ -61,6 +65,7 @@ export function useReceiptPicker({ onReceiptSelected } = {}) {
     }
   }, [processPickerResult]);
 
+  // Degradación elegante si se deniega la cámara: ofrece galería o ir a Ajustes
   const showDeniedFallbackAlert = useCallback(() => {
     Alert.alert(
       'Permiso de cámara denegado',
@@ -97,6 +102,7 @@ export function useReceiptPicker({ onReceiptSelected } = {}) {
     }
   }, [handleGalleryPress, processPickerResult]);
 
+  // Verifica el permiso antes de abrir la cámara; si nunca se pidió, muestra el diálogo previo propio.
   const requestCameraForMode = useCallback(async (mode) => {
     pendingCameraModeRef.current = mode;
     try {
@@ -124,6 +130,7 @@ export function useReceiptPicker({ onReceiptSelected } = {}) {
     }
   }, [launchCameraAndOptimize, showDeniedFallbackAlert]);
 
+  // Acciones expuestas para elegir cámara del sistema, cámara guiada o galería
   const handleCameraPress = useCallback(async () => {
     await requestCameraForMode('system');
   }, [requestCameraForMode]);
@@ -132,6 +139,7 @@ export function useReceiptPicker({ onReceiptSelected } = {}) {
     await requestCameraForMode('custom');
   }, [requestCameraForMode]);
 
+  // Al aceptar nuestro modal pre-permiso, invoca requestCameraPermissionsAsync() del sistema
   const confirmPrePermission = useCallback(async () => {
     setPrePermissionVisible(false);
     try {

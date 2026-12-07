@@ -1,3 +1,4 @@
+// Banner contextual que invita a instalar la PWA en el dispositivo cuando está disponible.
 import { useState } from 'react';
 
 export default function InstallBanner({ isInstallable, isInstalled, isIOS, onInstall }) {

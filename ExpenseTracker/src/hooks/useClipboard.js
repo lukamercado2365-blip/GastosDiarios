@@ -1,3 +1,4 @@
+// Hook que encapsula disponibilidad, explicación previa, lectura/confirmación y copia en el portapapeles.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { STORAGE_KEYS } from '../constants/storageKeys';
@@ -11,6 +12,7 @@ import {
 } from '../services/clipboard';
 
 export function useClipboard() {
+  // Estados de disponibilidad, progreso, modales de explicación/confirmación y datos detectados
   const [isAvailable, setIsAvailable] = useState(true);
   const [isReading, setIsReading] = useState(false);
   const [isCopied, setIsCopied] = useState(false);
@@ -22,6 +24,7 @@ export function useClipboard() {
 
   const copiedTimerRef = useRef(null);
 
+  // Al montar: verifica si el portapapeles funciona en el entorno y si ya aceptó la explicación previa
   useEffect(() => {
     let isMounted = true;
 
@@ -61,6 +64,7 @@ export function useClipboard() {
     };
   }, []);
 
+  // Lee el portapapeles, extrae monto/título/categoría y pide confirmación antes de llenar el formulario.
   const readAndDetect = useCallback(async () => {
     setIsReading(true);
     setError(null);
@@ -105,6 +109,7 @@ export function useClipboard() {
     }
   }, []);
 
+  // Acción del botón "Pegar": muestra explicación la primera vez o lee directo si ya la aceptó
   const pasteFromClipboard = useCallback(async () => {
     setError(null);
 
@@ -123,6 +128,7 @@ export function useClipboard() {
     await readAndDetect();
   }, [hasAcceptedExplanation, readAndDetect]);
 
+  // Guarda que el usuario aceptó la explicación inicial y ejecuta la lectura
   const confirmPrePermission = useCallback(async () => {
     setPrePermissionVisible(false);
     setHasAcceptedExplanation(true);
@@ -140,6 +146,7 @@ export function useClipboard() {
     setPrePermissionVisible(false);
   }, []);
 
+  // Devuelve los datos detectados para rellenar el formulario al confirmar en el modal
   const confirmDetectedExpense = useCallback(() => {
     const selected = detectedExpense;
     setConfirmationVisible(false);
