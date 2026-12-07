@@ -8,9 +8,10 @@ services:
     volumes:
       - .:/app
       - expo_node_modules:/app/node_modules
+      - ~/.expo:/root/.expo
     environment:
       - EXPO_TELEMETRY_DISABLED=1
-    command: ["npx", "expo", "start", "--tunnel", "--port", "8081"]
+    command: ["npx", "expo", "start", "--tunnel", "ngrok", "--port", "8081"]
     stdin_open: true
     tty: true
 

@@ -4,19 +4,19 @@ Aplicación móvil para el seguimiento de gastos, desarrollada con React Native 
 
 ## Versiones del proyecto
 
-- Expo SDK: 57 (`expo` `~57.0.0`).
-- React Native: `0.86.3`.
-- Node.js requerido por Expo SDK 57: 22.13 o posterior. El Dockerfile usa la imagen Node 22.
-- Expo Go para Android: debe incluir SDK 57. En el teléfono Android de referencia está instalada la versión **57.0.9**.
+- Expo SDK: 58 (`expo` `~58.1.1`).
+- React Native: `0.88.1`.
+- Node.js requerido: 22.13 o posterior. El Dockerfile usa la imagen `node:24-bookworm-slim` (Node 24).
+- Expo Go para Android e iOS: debe incluir SDK 58 (versión vigente en Play Store y App Store).
 - Java: **no hace falta para ejecutar este flujo con Docker y Expo Go**. Para compilar una app Android nativa de forma local (por ejemplo, con Gradle), usar JDK 17 y Android SDK 36.
 
-Expo Go debe ser compatible con el SDK del proyecto. Si Play Store instala una versión que no abre el proyecto, se puede elegir Android y SDK 57 en [expo.dev/go](https://expo.dev/go?device=true&platform=android&sdkVersion=57) e instalar esa versión. Ver también la [guía oficial de incompatibilidad de Expo Go](https://docs.expo.dev/troubleshooting/expo-go-version-mismatch/).
+Expo Go debe ser compatible con el SDK del proyecto. Si la versión instalada no abre el proyecto, se puede revisar Android y SDK 58 en [expo.dev/go](https://expo.dev/go?device=true&platform=android&sdkVersion=58). Ver también la [guía oficial de incompatibilidad de Expo Go](https://docs.expo.dev/troubleshooting/expo-go-version-mismatch/).
 
 ## Requisitos para el flujo Docker
 
 - Docker instalado y en ejecución, con el comando `docker compose` disponible.
-- Expo Go instalado en el teléfono Android, en una versión compatible con SDK 57.
-- Conexión a Internet para descargar la imagen y dependencias.
+- Expo Go instalado en el teléfono (Android o iOS), en una versión compatible con SDK 58.
+- Conexión a Internet para descargar la imagen y dependencias (y para el túnel `ngrok` por defecto).
 
 No es necesario instalar Java, Node.js, npm, Android Studio ni Android SDK en la computadora para este flujo. Java 17 y Android SDK 36 solo se necesitan si se va a compilar la aplicación nativa localmente, fuera del contenedor.
 
@@ -30,9 +30,9 @@ cp .env.example .env
 docker compose up --build
 ```
 
-Antes de arrancar, reemplazar `192.168.1.XXX` en `.env` por la IP LAN de la computadora. Conectar el teléfono y la computadora a la misma Wi-Fi. Compose publica el puerto Metro y Expo anuncia esa IP en el QR.
+Antes de arrancar en modo LAN (`compose.lan.yaml`), reemplazar `192.168.1.XXX` en `.env` por la IP LAN de la computadora y conectar el teléfono y la computadora a la misma Wi-Fi. En el `compose.yaml` por defecto se usa `--tunnel ngrok` y se persiste la sesión de Expo en `~/.expo:/root/.expo`.
 
-La primera ejecución construye la imagen, instala las dependencias fijadas en `package-lock.json` y arranca Expo. Esperar a que la terminal muestre el QR y escanearlo desde **Expo Go > Scan QR Code** en Android.
+La primera ejecución construye la imagen, instala las dependencias fijadas en `package-lock.json` y arranca Expo. Esperar a que la terminal muestre el QR y escanearlo desde **Expo Go > Scan QR Code** (Android) o la cámara de iOS.
 
 Si se prefiere usar la red del host en Linux, se puede ejecutar desde esta carpeta:
 
@@ -63,7 +63,7 @@ En este proyecto, `-v` elimina el volumen Compose `expo_node_modules`, que conti
 
 ### “Project is incompatible with this version of Expo Go”
 
-El SDK de Expo Go no coincide con el SDK del proyecto. Confirmar que `package.json` indica Expo `~57.0.0` y que Expo Go para Android corresponde a SDK 57. Si se cambió de SDK, ejecutar `docker compose down -v` y luego `docker compose up --build`, y escanear el QR recién generado.
+El SDK de Expo Go no coincide con el SDK del proyecto. Confirmar que `package.json` indica Expo `~58.1.1` y que Expo Go en el teléfono corresponde a SDK 58. Si se cambió de SDK, ejecutar `docker compose down -v` y luego `docker compose up --build`, y escanear el QR recién generado.
 
 ### El QR anuncia una IP `172.x.x.x` o el teléfono queda cargando
 
@@ -93,6 +93,6 @@ Docker envía `SIGTERM` para cerrar Expo y npm registra que el proceso fue inter
 
 ## Referencias
 
-- [Expo SDK 57](https://docs.expo.dev/versions/v57.0.0/)
-- [Versiones y compatibilidad de Expo Go](https://expo.dev/go?device=true&platform=android&sdkVersion=57)
-- [Requisitos de Expo SDK 57](https://docs.expo.dev/versions/latest/)
+- [Expo SDK 58](https://docs.expo.dev/versions/v58.0.0/)
+- [Versiones y compatibilidad de Expo Go](https://expo.dev/go?device=true&platform=android&sdkVersion=58)
+- [Requisitos de Expo SDK 58](https://docs.expo.dev/versions/latest/)

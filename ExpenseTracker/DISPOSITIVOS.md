@@ -1,13 +1,13 @@
 # Dispositivos, Cámara, Comprobantes y Sensor (`Sprint 4`)
 
-Documentación técnica y evidencias de las capacidades del dispositivo incorporadas en **ExpenseTracker** (`React Native` con **Expo SDK 57**).
+Documentación técnica y evidencias de las capacidades del dispositivo incorporadas en **ExpenseTracker** (`React Native` con **Expo SDK 58**).
 
 ---
 
 ## 1. Cámara y comprobantes
 
 ### 1.1. Librería utilizada y justificación
-Se utilizó **`expo-image-picker`** (`~57.0.22`) encapsulada en `src/services/receiptImage.js` y `src/hooks/useReceiptPicker.js`:
+Se utilizó **`expo-image-picker`** (`~58.0.10`) encapsulada en `src/services/receiptImage.js` y `src/hooks/useReceiptPicker.js`:
 - **Criterio de elección (*“¿necesito simplemente una foto o necesito controlar el proceso de captura?”*):** en ExpenseTracker la persona usuaria únicamente necesita sacar una fotografía del ticket o seleccionar una imagen existente para adjuntarla al gasto. No se requiere controlar la vista previa de cámara en tiempo real, aplicar superposiciones ni grabación continua.
 - Por eso, `expo-image-picker` (`launchCameraAsync` y `launchImageLibraryAsync`) delega la captura a la aplicación de cámara nativa y al selector de galería del sistema operativo, reduciendo complejidad, errores entre fabricantes y necesidades de permisos extra frente a `expo-camera`.
 
@@ -23,10 +23,10 @@ La aplicación **nunca** solicita permisos de cámara al abrirse ni al ingresar 
 | ![Pre-Permission Dialog](docs/evidencias/camara-pre-permiso.jpg) | ![Diálogo de permiso del sistema](docs/evidencias/camara-permiso-sistema.jpg) | ![Aviso ante permiso rechazado](docs/evidencias/camara-permiso-denegado.jpg) |
 
 ### 1.3. Optimización local antes de subir
-Antes de previsualizar o enviar el comprobante a Cloudinary, `optimizeReceiptImage(asset)` (`src/services/receiptImage.js`) procesa la imagen localmente con **`expo-image-manipulator`** (`~57.0.23`) usando la API contextual `ImageManipulator.manipulate()`:
+Antes de previsualizar o enviar el comprobante a Cloudinary, `optimizeReceiptImage(asset)` (`src/services/receiptImage.js`) procesa la imagen localmente con **`expo-image-manipulator`** (`~58.0.16`) usando la API contextual `ImageManipulator.manipulate()`:
 - **Redimensión condicional:** solo aplica `resize({ width: 1200 })` cuando `asset.width > 1200`. Si la imagen capturada o elegida de galería mide `1200 px` o menos de ancho, **no se agranda**.
 - **Compresión y formato:** exporta como `SaveFormat.JPEG` con `compress: 0.6` y libera las referencias nativas (`release()`) en un bloque `finally`.
-- **Medición real en teléfono físico (Android, Expo Go SDK 57):**
+- **Medición real en teléfono físico (Android, Expo Go):**
   - **Prueba 1 (ticket Pago Fácil, `1200 × 1600 px`):** Original **`2.64 MB`** → Optimizada **`74.2 KB`** (reducción del ~97,2%).
   - **Prueba 2 (comprobante, `1200 × 1600 px`):** Original **`2.83 MB`** → Optimizada **`53.0 KB`** (reducción del ~98,1%).
 
@@ -66,17 +66,17 @@ A diferencia de `addDoc()` en Firestore (que encola escrituras en la Sync Queue 
 - **Privacidad:** la app **nunca** lee el portapapeles automáticamente al abrir la pantalla ni registra en consola (`console.log`) el texto leído. Solo accede al portapapeles cuando la persona usuaria toca explícitamente el botón.
 
 ### 2.2. Librería / API utilizada y por qué se eligió
-- **Librería:** `expo-clipboard` (`~57.0.2`, instalada mediante `npx expo install expo-clipboard` para compatibilidad con Expo SDK 57).
+- **Librería:** `expo-clipboard` (`~58.0.4`, instalada mediante `npx expo install expo-clipboard` para compatibilidad con Expo SDK 58).
 - **Encapsulamiento:**
   - `src/services/clipboard.js` es el único módulo del proyecto que importa `expo-clipboard`. Expone `isClipboardAvailable()`, `readClipboardText()`, `writeClipboardText(text)` y las funciones puras de parseo `parseAmountFromText(text)`, `suggestTitleFromText(text)` y `detectCategoryFromText(text)`.
   - `src/hooks/useClipboard.js` concentra el estado de disponibilidad, lectura, copiado, error, diálogo previo de explicación (persistido con `AsyncStorage`) y confirmación de datos detectados. Las pantallas consumen únicamente este hook.
 - **Por qué se eligió frente a alternativas:**
-  - Frente al módulo deprecado `Clipboard` del core de React Native (ya removido del núcleo en versiones actuales) y a `@react-native-clipboard/clipboard` (librería de terceros), `expo-clipboard` es el módulo oficial mantenido para Expo SDK 57, funciona en Android, iOS y Web con una sola API asíncrona (`getStringAsync`, `setStringAsync`), contempla la etiqueta `android.isSensitive` y el componente nativo `ClipboardPasteButton` para iOS 16+ si en el futuro se quisiera evitar el diálogo del sistema.
+  - Frente al módulo deprecado `Clipboard` del core de React Native (ya removido del núcleo en versiones actuales) y a `@react-native-clipboard/clipboard` (librería de terceros), `expo-clipboard` es el módulo oficial mantenido para Expo SDK 58, funciona en Android, iOS y Web con una sola API asíncrona (`getStringAsync`, `setStringAsync`), contempla la etiqueta `android.isSensitive` y el componente nativo `ClipboardPasteButton` para iOS 16+ si en el futuro se quisiera evitar el diálogo del sistema.
 
-### 2.3. Permisos y comportamiento por plataforma (verificado en Expo SDK 57)
+### 2.3. Permisos y comportamiento por plataforma (verificado en Expo SDK 58)
 `expo-clipboard` **no** expone métodos tipo `getPermissionsAsync()` / `requestPermissionsAsync()`: el acceso se solicita *just-in-time* en el momento en que la app llama a `getStringAsync()`.
 
-| Plataforma | Permisos y avisos del sistema | Restricciones verificadas en la doc y código de SDK 57 |
+| Plataforma | Permisos y avisos del sistema | Restricciones verificadas en la doc y código de SDK 58 |
 | --- | --- | --- |
 | **Android** | No requiere declarar un permiso en tiempo de instalación ni en `AndroidManifest` para `getStringAsync()` / `setStringAsync()`. Desde Android 12/13+, el sistema operativo muestra automáticamente un *toast* nativo (`"Se copió al portapapeles."` / aviso de pegado). | En Android 10+ el acceso al portapapeles está restringido si la app está en segundo plano (solo puede leerse cuando está en primer plano y con foco, lo cual coincide con el botón bajo demanda). |
 | **iOS** | Desde **iOS 16+**, al invocar `getStringAsync()` sobre texto copiado en otra aplicación, el sistema muestra un aviso nativo pidiendo permiso para pegar. | Si la persona rechaza el permiso en iOS 16+, `getStringAsync()` devuelve cadena vacía (`""`); por limitación del SO no se puede distinguir entre portapapeles vacío y permiso denegado. (Expo ofrece `ClipboardPasteButton` / `UIPasteControl` para evitar el diálogo del sistema en iOS 16+). |
@@ -89,9 +89,9 @@ A diferencia de `addDoc()` en Firestore (que encola escrituras en la Sync Queue 
 | Dispositivo / Navegador | Versión / Entorno | Resultado | Observaciones |
 | --- | --- | --- | --- |
 | **Teléfono Android físico (Samsung)** | Android + Expo Go 57.0.9 | **funciona** | Probado en dispositivo real: copiado de resumen en `ExpenseDetailScreen` con estado `"Copiado"` y *toast* nativo del sistema (`"Se copió al portapapeles."`), lectura en `ExpenseFormScreen`, detección de montos (`$30.000`, `$20.000`), confirmación con advertencia de sobrescritura y degradación elegante sin monto. |
-| **iOS físico (Expo Go)** | iOS 16+ (pendiente de prueba) | pendiente de probar | En Expo Go de App Store depende de compatibilidad de SDK 57 (si App Store distribuye SDK superior requiere dev build o rama dedicada); en iOS 16+ dispara prompt nativo de pegado. |
+| **iOS físico (Expo Go)** | iOS 16+ con Expo Go SDK 58 | compatible por SDK (pendiente de captura) | Al migrar el proyecto a Expo SDK 58 coincide con el Expo Go vigente en App Store; en iOS 16+ dispara el prompt nativo de pegado. |
 | **Navegador móvil / desktop (Expo Web)** | Chrome / Edge / Safari (pendiente de prueba) | pendiente de probar | Requiere HTTPS / `localhost` y confirmación de permiso `clipboard-read` del navegador. |
-| **Verificación estática y de parseo (Windows 11)** | Node.js `v20.20.0` / `v20.20.1` | funciona parcialmente | Verificado `expo-clipboard` (`~57.0.2`), `npm run lint` (`expo lint` sin errores), `npx expo-doctor` y funciones puras `parseAmountFromText` / `suggestTitleFromText`. |
+| **Verificación estática y de parseo (Windows 11)** | Node.js `v20.20.0` / `v20.20.1` | funciona parcialmente | Verificado `expo-clipboard` (`~58.0.4`), `npm run lint` (`expo lint` sin errores) y funciones puras `parseAmountFromText` / `suggestTitleFromText`. |
 
 ### 2.5. Qué pasa cuando no está disponible o se rechaza / falla el acceso
 - **Verificación previa segura (`isClipboardAvailable()`):** al iniciar el hook y antes de leer, verifica sin abrir diálogos ni leer contenido si `Clipboard.getStringAsync` existe y, en Web, si el contexto es seguro (`window.isSecureContext !== false`), existe `navigator.clipboard` y `navigator.permissions.query({ name: 'clipboard-read' })` no está en `'denied'`.
@@ -124,26 +124,26 @@ Sí podría implementarse en `expense-tracker-pwa` reutilizando las mismas funci
 ## 3. Bonus 4 (`#per-s4-us6`): Recordatorios, Cámara Guiada, Cola Offline y Visibilidad Multiplataforma
 
 ### 3.1. Notificaciones para recordar registrar los gastos del día
-- **Implementación en React Native (`expo-notifications` `~57.0.26`):**
+- **Implementación en React Native (`expo-notifications` `~58.1.11`):**
   - Encapsulada en `src/services/notifications.js` y `src/hooks/useDailyReminder.js`, conectada al switch **Notificaciones** de `SettingsScreen.js`.
-  - Configura `Notifications.setNotificationHandler` para mostrar alertas en primer plano, crea el canal `daily-reminders` en Android y solicita el permiso **just-in-time** mediante un diálogo previo propio (**"Recordatorios diarios"**) antes de invocar `requestPermissionsAsync()`.
+  - Configura `setNotificationHandler` para mostrar alertas en primer plano, crea el canal `daily-reminders` en Android y solicita el permiso **just-in-time** mediante un diálogo previo propio (**"Recordatorios diarios"**) antes de invocar `requestPermissionsAsync()`.
   - Programa un disparador diario (`SchedulableTriggerInputTypes.DAILY`) en el horario seleccionado (`12:00`, `18:00`, `20:00`, `21:30`), más un botón **"Enviar notificación de prueba"** (`TIME_INTERVAL` de 2 segundos).
 - **Enfoque equivalente en la PWA (Push API + Service Worker) y limitaciones por plataforma:**
   - En una PWA, las notificaciones en segundo plano dependen de la **Notifications API** + **Push API** + un **Service Worker** activo con servidor de claves **VAPID** (y requieren contexto seguro **HTTPS**).
   - **Limitaciones clave:**
     - **iPhone / iPad (iOS):** Safari solo habilita la Push API y `Notification` a partir de **iOS 16.4+**, y **únicamente si la PWA está instalada en la pantalla de inicio** (*Agregar a inicio*); desde una pestaña común de Safari no se muestran notificaciones push.
     - **Android (Chrome / Edge):** soporta Push API incluso sin instalar la app, pero requiere permiso explícito otorgado tras un gesto del usuario.
-    - **React Native con Expo Go (SDK 53+/57):** las notificaciones **locales programadas** (`scheduleNotificationAsync`) funcionan directamente en Expo Go en Android e iOS, pero las notificaciones **push remotas** (FCM/APNs) requieren un *Development Build* o build nativo.
+    - **React Native con Expo Go (SDK 53+/58):** las notificaciones **locales programadas** (`scheduleNotificationAsync`) funcionan directamente en Expo Go en Android e iOS, pero las notificaciones **push remotas** (FCM/APNs) requieren un *Development Build* o build nativo.
 
 ### 3.2. Captura personalizada (`expo-camera`) vs. captura delegada al sistema (`expo-image-picker`)
-Se agregó el visor personalizado `TicketCameraModal` (`src/components/TicketCameraModal.js`) utilizando **`CameraView`** de `expo-camera` (`~57.0.6`) con overlay hermano (`pointerEvents="box-none"`), recuadro guía con esquinas destacadas, control de linterna y botón alternativo para pasar a la cámara del sistema:
+Se agregó el visor personalizado `TicketCameraModal` (`src/Components/TicketCameraModal.js`) utilizando **`CameraView`** de `expo-camera` (`~58.0.14`) con overlay hermano (`pointerEvents="box-none"`), recuadro guía con esquinas destacadas, control de linterna y botón alternativo para pasar a la cámara del sistema:
 
 | Criterio | Cámara guiada (`expo-camera` / `getUserMedia()`) | Cámara del sistema (`expo-image-picker` / `<input capture>`) |
 | --- | --- | --- |
 | **Experiencia de usuario** | La persona nunca sale de la app y recibe un recuadro guía visual para encuadrar el ticket derecho y legible. | Sale momentáneamente a la app de cámara nativa del teléfono (familiar, pero sin guía visual para tickets). |
 | **Control de interfaz** | Total: máscara oscura, marco de encuadre, mensajes guía y botón rápido de linterna. | Ninguno sobre el visor; solo se recibe la foto final al confirmar. |
 | **Calidad / Procesado** | Depende de los parámetros de `CameraView` (`takePictureAsync`); en algunos equipos Android puede variar frente al HDR/enfoque nativo del fabricante. | Aprovecha 100% el posprocesamiento HDR, estabilización y enfoque del fabricante. |
-| **Complejidad técnica** | Mayor: exige manejar ciclo de vida del modal, estado de cámara, linterna y evitar anidar hijos dentro de `CameraView` en SDK 57. | Menor: pocas líneas y menos fallos específicos entre dispositivos. |
+| **Complejidad técnica** | Mayor: exige manejar ciclo de vida del modal, estado de cámara, linterna y evitar anidar hijos dentro de `CameraView` en SDK 58. | Menor: pocas líneas y menos fallos específicos entre dispositivos. |
 
 > En ambas opciones la foto capturada pasa por `optimizeReceiptImage()` (`expo-image-manipulator`) antes de previsualizarse o subirse.
 

@@ -10,4 +10,4 @@ COPY . .
 
 EXPOSE 8081
 
-CMD ["npx", "expo", "start", "--tunnel", "--port", "8081"]
+CMD ["npx", "expo", "start", "--tunnel", "ngrok", "--port", "8081"]
