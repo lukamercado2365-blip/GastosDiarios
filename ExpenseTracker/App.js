@@ -1,4 +1,8 @@
-// Punto de entrada principal de la app móvil: envuelve con Providers, maneja navegación y muestra el listado de gastos.
+/*
+ * Archivo: App.js
+ * Responsabilidad: punto de entrada de la UI; provee los contextos globales, coordina la navegación entre pantallas y renderiza el listado de gastos.
+ * Se conecta con: ExpensesContext, SettingsContext, WelcomeScreen, ExpenseFormScreen, ExpenseDetailScreen, SettingsScreen, categories.js y cloudinary.js.
+ */
 import { useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import {
@@ -30,19 +34,24 @@ function formatAmount(amount) {
   return `$${Number(amount).toLocaleString('es-AR')}`;
 }
 
+// Contenido principal separado de App() para poder leer los hooks useExpenses() y useSettings() dentro de sus Providers.
 function ExpenseTrackerContent() {
-  // Estados de navegación manual y gasto seleccionado/en edición
+  // DECISIÓN: Navegación controlada por estado ('welcome' | 'expenses' | 'form' | 'detail' | 'settings') en lugar de React Navigation, para mantener un flujo simple sin dependencias extra.
   const [currentScreen, setCurrentScreen] = useState('welcome');
+  // Guarda el ID del gasto elegido para pasarlo por props a ExpenseDetailScreen.
   const [selectedExpenseId, setSelectedExpenseId] = useState(null);
+  // Si es null el formulario crea un gasto nuevo; si tiene un objeto gasto, abre el formulario en modo edición.
   const [editingExpense, setEditingExpense] = useState(null);
+  // Refleja si el dispositivo perdió conexión para mostrar el banner superior "Sin conexión".
   const [isOffline, setIsOffline] = useState(false);
 
-  // Datos y acciones de Firestore/cola offline y ajustes visuales
+  // Consume los gastos en tiempo real, el estado de subida de cola offline y las preferencias visuales.
   const { expenses, isLoaded: isExpensesLoaded, isSyncingReceipts, removeExpense } = useExpenses();
   const { isLoaded: isSettingsLoaded, theme } = useSettings();
+  // Esperamos a ambos contextos antes de mostrar pantallas para evitar parpadeos con el tema o listas vacías iniciales.
   const isLoaded = isExpensesLoaded && isSettingsLoaded;
 
-  // Detecta pérdida o recuperación de red para mostrar el banner de "Sin conexión".
+  // Se suscribe una sola vez al montar ([]) para escuchar cambios de conectividad y limpiar el listener al desmontar.
   useEffect(() => {
     const unsubscribe = NetInfo.addEventListener((state) => {
       setIsOffline(state.isConnected === false || state.isInternetReachable === false);
@@ -50,7 +59,7 @@ function ExpenseTrackerContent() {
     return () => unsubscribe();
   }, []);
 
-  // Maneja el botón físico Atrás en Android para volver al listado desde subpantallas.
+  // Intercepta el botón físico Atrás en Android según la pantalla actual ([currentScreen]) para volver al listado en vez de cerrar la app.
   useEffect(() => {
     if (Platform.OS !== 'android') {
       return undefined;
@@ -68,7 +77,7 @@ function ExpenseTrackerContent() {
     return () => backSubscription.remove();
   }, [currentScreen]);
 
-  // Pide confirmación antes de borrar un gasto y su posible comprobante pendiente
+  // Pide confirmación al usuario antes de eliminar el gasto en Firestore y limpiar su comprobante pendiente.
   const handleConfirmDelete = (id, title) => {
     Alert.alert(
       'Eliminar gasto',
@@ -80,13 +89,13 @@ function ExpenseTrackerContent() {
     );
   };
 
-  // Abre la pantalla de detalle pasando el ID del gasto elegido
+  // Guarda el ID seleccionado y navega a la pantalla de detalle (equivale a pasar un parámetro de ruta).
   const handleOpenDetail = (id) => {
     setSelectedExpenseId(id);
     setCurrentScreen('detail');
   };
 
-  // Dibuja cada tarjeta de gasto dentro del FlatList (título, miniatura, categoría y monto)
+  // Renderiza cada tarjeta de gasto dentro del FlatList (equivale a un componente ExpenseCard): título, miniatura, categoría, estado offline, monto y eliminar.
   const renderItem = ({ item }) => {
     const categoryInfo = getCategory(item.category);
     const itemTitle = item.title || item.description || 'Sin título';
@@ -102,7 +111,7 @@ function ExpenseTrackerContent() {
           <Text style={[styles.description, { color: theme.textBody }]}>{itemTitle}</Text>
           {(item.receiptUrl || item.hasPendingReceiptUpload) && (
             <View style={styles.receiptIndicator}>
-              {/* Si hay una subida pendiente en cola offline, prioriza la foto local */}
+              {/* DECISIÓN: Si el comprobante está en cola offline mostramos el archivo local; si ya subió, pedimos a Cloudinary una miniatura liviana (w_200). */}
               <Image
                 source={{
                   uri:
@@ -130,6 +139,7 @@ function ExpenseTrackerContent() {
               {categoryInfo.label}
             </Text>
           </View>
+          {/* Indica si el gasto se creó/editó sin red y espera en la Sync Queue local de Firestore */}
           {item.hasPendingWrites && (
             <View style={styles.pendingRow}>
               <Ionicons name="cloud-upload-outline" size={14} color={theme.pendingText} />
@@ -154,10 +164,10 @@ function ExpenseTrackerContent() {
     );
   };
 
-  // Suma el total gastado para mostrarlo en el pie del listado
+  // Calcula el total acumulado para mostrarlo en el pie del listado.
   const totalAmount = expenses.reduce((total, expense) => total + (Number(expense.amount) || 0), 0);
 
-  // Pantalla de carga inicial mientras se inicializan Firebase y AsyncStorage
+  // Pantalla de carga inicial: frena el renderizado hasta que AsyncStorage y Firestore estén listos.
   if (!isLoaded) {
     return (
       <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
@@ -172,7 +182,7 @@ function ExpenseTrackerContent() {
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
       <StatusBar style={theme.statusBarStyle} />
-      {/* Banners superiores: aviso sin internet o progreso de fotos en cola */}
+      {/* Banners superiores: avisan falta de internet o subida automática de comprobantes pendientes */}
       {isOffline && (
         <View
           style={[
@@ -199,11 +209,12 @@ function ExpenseTrackerContent() {
           </Text>
         </View>
       )}
-      {/* Navegación por estado entre Bienvenida, Formulario, Detalle, Ajustes y Listado */}
+      {/* Enrutamiento condicional por estado: cada pantalla recibe callbacks para volver o pasar datos */}
       {currentScreen === 'welcome' ? (
         <WelcomeScreen onNavigateToExpenses={() => setCurrentScreen('expenses')} />
       ) : currentScreen === 'form' ? (
         <ExpenseFormScreen
+          // DECISIÓN: La prop key fuerza a React a remontar el formulario y reiniciar estados al cambiar entre alta y edición.
           key={editingExpense?.id ?? 'new'}
           initialExpense={editingExpense}
           onNavigateToExpenses={() => {
@@ -254,7 +265,7 @@ function ExpenseTrackerContent() {
               <Text style={[styles.emptySubtitle, { color: theme.textMuted }]}>Presioná &quot;Cargar gasto&quot; para registrar el primero.</Text>
             </View>
           ) : (
-            // Listado virtualizado de gastos con tarjeta de total al final
+            // DECISIÓN: FlatList virtualiza las filas en memoria para mantener buen rendimiento aunque crezca la lista de gastos.
             <FlatList
               data={expenses}
               keyExtractor={(item) => String(item.id)}
@@ -274,7 +285,7 @@ function ExpenseTrackerContent() {
   );
 }
 
-// Componente raíz: envuelve toda la app con los contextos globales de gastos y ajustes
+// Componente raíz exportado: envuelve la app con los Providers de gastos y ajustes para que toda pantalla acceda al estado global.
 export default function App() {
   return (
     <ExpensesProvider>

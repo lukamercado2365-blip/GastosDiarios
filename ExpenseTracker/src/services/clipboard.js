@@ -1,9 +1,13 @@
-// Servicio del sensor Portapapeles: lectura/escritura segura y parseo de monto, título y categoría.
+/*
+ * Archivo: src/services/clipboard.js
+ * Responsabilidad: encapsula expo-clipboard (disponibilidad, lectura y escritura) y funciones puras para parsear monto, título y categoría.
+ * Se conecta con: useClipboard.js (único consumidor de esta capa) y categories.js.
+ */
 import { Platform } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { CATEGORIES } from '../data/categories';
 
-// Límites de seguridad y expresiones regulares para detectar montos, fechas y códigos largos
+// Topes defensivos para evitar títulos enormes o números inválidos (como un CBU o DNI).
 const MAX_SUGGESTED_TITLE_LENGTH = 60;
 const MAX_REASONABLE_AMOUNT = 999999999;
 
@@ -12,17 +16,14 @@ const CURRENCY_SUFFIX_REGEX = /(\d[\d.,]*)\s*(?:ARS|pesos)\b/gi;
 const DATE_OR_TIME_REGEX = /\b\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?\b|\b\d{1,2}:\d{2}(?::\d{2})?\b/g;
 const LONG_DIGITS_REGEX = /\b\d{10,}\b/g;
 
-// Construye un error tipado por código para que el hook muestre el mensaje correcto según la falla
+// Construye un Error con propiedad .code para que el hook distinga permiso denegado vs API no disponible.
 function createClipboardError(code, message) {
   const error = new Error(message);
   error.code = code;
   return error;
 }
 
-/**
- * Normaliza una cadena numérica en formato argentino o internacional
- * (ej. "1.250,50", "1250,5", "3.200", "1,250.50") a número positivo.
- */
+// Convierte un token numérico en formato argentino ("1.250,50", "3.200") o inglés ("1,250.50") a número positivo; devuelve null si no es válido.
 function normalizeNumericToken(rawToken) {
   if (!rawToken || typeof rawToken !== 'string') {
     return null;
@@ -85,7 +86,7 @@ function normalizeNumericToken(rawToken) {
   return Math.round(value * 100) / 100;
 }
 
-// Busca el primer importe en el texto copiado (primero con moneda, sino número suelto válido)
+// Busca el importe en el texto priorizando cifras con símbolo de moneda antes de caer a números sueltos (filtrando fechas y teléfonos).
 function findAmountMatch(text) {
   if (!text || typeof text !== 'string') {
     return null;
@@ -130,7 +131,7 @@ function findAmountMatch(text) {
   return null;
 }
 
-// Normaliza texto (sin tildes ni mayúsculas) y limpia separadores para inferir título y categoría
+// Quita tildes y pasa a minúsculas para comparar segmentos contra las categorías sin depender de acentos.
 function normalizeForCategoryMatch(value) {
   return String(value || '')
     .trim()
@@ -139,6 +140,7 @@ function normalizeForCategoryMatch(value) {
     .toLowerCase();
 }
 
+// Comprueba si un fragmento de texto coincide exactamente con el nombre o id de alguna categoría conocida.
 function findCategoryForSegment(segment) {
   const normalizedSegment = normalizeForCategoryMatch(segment);
   if (!normalizedSegment) {
@@ -154,6 +156,7 @@ function findCategoryForSegment(segment) {
   );
 }
 
+// Limpia conectores sobrantes y puntuación alrededor de un fragmento tras quitar el monto del texto original.
 function cleanTextSegment(segment) {
   const cleaned = String(segment || '')
     .replace(/\s+/g, ' ')
@@ -167,7 +170,7 @@ function cleanTextSegment(segment) {
   return /[a-zA-ZáéíóúÁÉÍÓÚñÑüÜ]{2,}/.test(cleaned) ? cleaned : '';
 }
 
-// Separa el texto restante en bloques para proponer un título limpio y detectar si coincide una categoría
+// Divide el texto restante (sin monto ni fechas) para extraer un título limpio y, si aparece, la categoría correspondiente.
 function parseTextSegments(text) {
   if (!text || typeof text !== 'string') {
     return { suggestedTitle: '', suggestedCategory: null };
@@ -222,34 +225,24 @@ function parseTextSegments(text) {
   };
 }
 
-/**
- * Extrae el primer monto válido desde un texto copiado.
- * Soporta formatos argentinos ("$1.250,50", "1250,5", "ARS 3.200", "$ 3200")
- * y devuelve `null` si no encuentra un monto positivo reconocible.
- */
+// Función pura exportada: recibe texto del portapapeles y devuelve el monto numérico positivo o null.
 export function parseAmountFromText(text) {
   const result = findAmountMatch(text);
   return result ? result.amount : null;
 }
 
-/**
- * Detecta si algún segmento del texto copiado coincide con una categoría conocida.
- */
+// Función pura exportada: detecta si algún segmento del texto coincide con una categoría de CATEGORIES.
 export function detectCategoryFromText(text) {
   return parseTextSegments(text).suggestedCategory;
 }
 
-/**
- * Propone un nombre/descripción breve a partir del texto copiado,
- * removiendo el monto detectado, conectores sueltos y la categoría si vino separada.
- */
+// Función pura exportada: sugiere un nombre corto de gasto excluyendo monto, fechas y categoría detectada.
 export function suggestTitleFromText(text) {
   return parseTextSegments(text).suggestedTitle;
 }
 
-/**
- * Verifica si la API del portapapeles está disponible sin leer su contenido ni disparar diálogos.
- */
+// Verifica sin leer contenido ni abrir prompts si el portapapeles puede usarse en la plataforma actual (en Web exige HTTPS/localhost y permiso no denegado).
+// DECISIÓN: expo-clipboard no tiene getPermissionsAsync(); en nativo el permiso es just-in-time al leer y en Web chequeamos contexto seguro.
 export async function isClipboardAvailable() {
   try {
     if (!Clipboard || typeof Clipboard.getStringAsync !== 'function') {
@@ -281,10 +274,7 @@ export async function isClipboardAvailable() {
   }
 }
 
-/**
- * Lee texto plano del portapapeles bajo demanda.
- * No loguea el contenido por privacidad.
- */
+// Lee texto plano del portapapeles bajo demanda; traduce errores nativos/web a códigos propios sin loguear el contenido por privacidad.
 export async function readClipboardText() {
   const available = await isClipboardAvailable();
   if (!available) {
@@ -322,9 +312,7 @@ export async function readClipboardText() {
   }
 }
 
-/**
- * Copia texto al portapapeles. Devuelve `true` si se copió correctamente o `false` si falló.
- */
+// Escribe un texto en el portapapeles del sistema y devuelve true/false sin lanzar excepciones ante fallos.
 export async function writeClipboardText(text) {
   if (typeof text !== 'string' || !text.length) {
     return false;

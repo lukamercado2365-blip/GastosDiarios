@@ -1,4 +1,8 @@
-// Pantalla de detalle: muestra datos del gasto, copia resumen y permite ver/cambiar/quitar el comprobante.
+/*
+ * Archivo: src/Screens/ExpenseDetailScreen.js
+ * Responsabilidad: muestra el detalle completo de un gasto, permite copiar un resumen al portapapeles y agregar/cambiar/quitar o ampliar el comprobante.
+ * Se conecta con: ExpensesContext.js, SettingsContext.js, useClipboard.js, useReceiptPicker.js, cloudinary.js, TicketCameraModal.js y categories.js.
+ */
 import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
@@ -23,11 +27,12 @@ import { useClipboard } from '../hooks/useClipboard';
 import { useReceiptPicker } from '../hooks/useReceiptPicker';
 import { getReceiptThumbnail, uploadReceipt } from '../services/cloudinary';
 
-// Helpers locales de formato para moneda argentina y fechas DD/MM/AAAA
+// Formatea montos con separador de miles argentino.
 function formatAmount(amount) {
   return `$${Number(amount).toLocaleString('es-AR')}`;
 }
 
+// Convierte fechas ISO o YYYY-MM-DD a DD/MM/AAAA sin alterar la fecha original ante fallos.
 function formatDate(dateString) {
   if (!dateString) return 'Sin fecha';
   try {
@@ -43,7 +48,7 @@ function formatDate(dateString) {
   return dateString;
 }
 
-// Sube o encola offline un comprobante nuevo y actualiza receiptUrl del gasto con updateDoc.
+// Adjunta o reemplaza el comprobante del gasto: si hay red sube a Cloudinary y guarda receiptUrl; si no hay red o falla, encola offline.
 async function attachReceiptToExpense({
   targetId,
   optimized,
@@ -124,8 +129,8 @@ async function attachReceiptToExpense({
   }
 }
 
+// Recibe { expenseId, onNavigateBack, onEditExpense } desde App.js para mostrar y operar sobre un gasto puntual.
 export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditExpense }) {
-  // Conecta gastos, tema y portapapeles (copiar resumen)
   const {
     expenses,
     removeExpense,
@@ -135,10 +140,12 @@ export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditE
   } = useExpenses();
   const { theme } = useSettings();
   const { isCopied, copyToClipboard } = useClipboard();
+  // Modales locales: visor en pantalla completa, selector de origen de foto y spinner de subida.
   const [isReceiptViewerVisible, setIsReceiptViewerVisible] = useState(false);
   const [receiptSourceModalVisible, setReceiptSourceModalVisible] = useState(false);
   const [isUpdatingReceipt, setIsUpdatingReceipt] = useState(false);
 
+  // Callback memorizado que recibe la imagen ya optimizada desde useReceiptPicker y la sube o encola.
   const uploadAndAttachReceipt = useCallback(
     (optimized) =>
       attachReceiptToExpense({
@@ -153,7 +160,7 @@ export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditE
     [expenseId, cancelPendingReceiptUpload, queueReceiptUpload, updateExpenseReceipt]
   );
 
-  // Hook de cámara/galería: al elegir o fotografiar un ticket, dispara uploadAndAttachReceipt
+  // Conecta useReceiptPicker con uploadAndAttachReceipt para actualizar el comprobante directo desde el detalle.
   const {
     isProcessing: isProcessingReceipt,
     prePermissionVisible,
@@ -169,10 +176,10 @@ export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditE
     switchToSystemCamera,
   } = useReceiptPicker({ onReceiptSelected: uploadAndAttachReceipt });
 
-  // El detalle recibe solo el id por parámetro y busca el gasto en el Context
+  // DECISIÓN: Recibimos solo expenseId y buscamos el gasto en ExpensesContext para que la vista se actualice en vivo si cambia en Firestore o en la cola offline.
   const expense = expenses.find((item) => String(item.id) === String(expenseId));
 
-  // Borra el gasto de Firestore y vuelve al listado tras confirmación
+  // Pide confirmación y elimina el gasto completo antes de regresar al listado.
   const handleDelete = () => {
     if (!expense) return;
     const itemTitle = expense.title || expense.description || 'este gasto';
@@ -194,7 +201,7 @@ export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditE
     );
   };
 
-  // Limpia receiptUrl del gasto y borra cualquier archivo pendiente de la cola offline
+  // Quita el comprobante adjunto limpiando primero la cola offline y luego poniendo receiptUrl en null en Firestore.
   const handleRemoveReceipt = () => {
     if (!expense) return;
 
@@ -222,6 +229,7 @@ export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditE
     );
   };
 
+  // Estado defensivo si el gasto fue borrado o el identificador no existe en el contexto.
   if (!expense) {
     return (
       <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.backgroundAlt }]}>
@@ -238,7 +246,7 @@ export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditE
     );
   }
 
-  // Prioriza la foto local si sigue en cola offline; sino pide variante w_800 de Cloudinary para el detalle
+  // En la vista previa usa w_800 (o archivo local en cola); en el visor modal abre la URL original completa.
   const categoryInfo = getCategory(expense.category);
   const itemTitle = expense.title || expense.description || 'Sin título';
   const displayedReceiptUri =
@@ -252,7 +260,7 @@ export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditE
       ? expense.pendingReceiptLocalUri
       : expense.receiptUrl || expense.pendingReceiptLocalUri || null;
 
-  // Copia un resumen en una línea del gasto al portapapeles
+  // Arma una línea legible con los datos del gasto y la copia al portapapeles vía useClipboard.
   const handleCopySummary = async () => {
     const summary = `${itemTitle} · ${formatAmount(expense.amount)} · ${categoryInfo.label} · ${formatDate(expense.createdAt || expense.date)}`;
     const copied = await copyToClipboard(summary);

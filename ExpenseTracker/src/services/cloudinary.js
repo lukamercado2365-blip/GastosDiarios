@@ -1,25 +1,26 @@
-// Servicio de Cloudinary: subida de comprobantes con preset unsigned y URLs redimensionadas.
+/*
+ * Archivo: src/services/cloudinary.js
+ * Responsabilidad: sube comprobantes a Cloudinary mediante preset unsigned y genera URLs optimizadas por transformación.
+ * Se conecta con: ExpenseFormScreen.js, ExpenseDetailScreen.js, ExpensesContext.js y App.js.
+ */
 import { fetch as expoFetch } from 'expo/fetch';
 import { File as ExpoFile } from 'expo-file-system';
 
-// Credenciales públicas de Cloudinary desde .env (sin API Key ni Secret en el cliente)
+// DECISIÓN: Solo usamos cloud_name y un upload_preset unsigned (públicos); nunca se incluyen API Key ni API Secret en la app móvil.
 const CLOUD_NAME = process.env.EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME;
 const UPLOAD_PRESET = process.env.EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
 
 export const isCloudinaryConfigured = Boolean(CLOUD_NAME && UPLOAD_PRESET);
 
-/** Agrega una transformación de tamaño a una URL de entrega de Cloudinary. */
+// Inserta parámetros de ancho y calidad automática en la URL de Cloudinary (ej. w_200 en listado, w_800 en detalle).
 export function getReceiptThumbnail(url, width = 200) {
   if (typeof url !== 'string' || !url) return url;
   const safeWidth = Math.max(1, Math.round(Number(width) || 200));
   return url.replace('/upload/', `/upload/w_${safeWidth},q_auto/`);
 }
 
-/**
- * Sube una imagen de comprobante a Cloudinary usando el Upload Preset unsigned.
- * @param {string | { uri: string, type?: string, name?: string }} file
- * @returns {Promise<string>} URL pública segura (`secure_url`).
- */
+// Sube la imagen optimizada a Cloudinary vía POST FormData y devuelve solo secure_url para guardar en Firestore.
+// DECISIÓN: Guardamos binarios en Cloudinary y solo la URL en Firestore para mantener livianos los documentos y no usar base64.
 export async function uploadReceipt(file) {
   if (!isCloudinaryConfigured) {
     throw new Error(
@@ -40,13 +41,13 @@ export async function uploadReceipt(file) {
     throw new Error('No se proporcionó una imagen válida para subir.');
   }
 
-  // Prepara el archivo local como FormData junto al upload_preset unsigned
+  // Empaqueta el archivo local con ExpoFile dentro de FormData junto al upload_preset unsigned.
   const uploadFile = new ExpoFile(filePayload.uri);
   const formData = new FormData();
   formData.append('file', uploadFile, filePayload.name);
   formData.append('upload_preset', UPLOAD_PRESET);
 
-  // Envía la imagen por POST HTTP a Cloudinary y distingue errores de red para mostrar mensajes claros
+  // Envía el POST a Cloudinary diferenciando errores de red (sin conexión/timeout) de errores HTTP del servidor.
   let response;
   try {
     response = await expoFetch(
@@ -86,6 +87,6 @@ export async function uploadReceipt(file) {
     throw new Error('Cloudinary no devolvió una secure_url válida.');
   }
 
-  // Devuelve solo la URL segura (secure_url) que luego se guarda en Firestore
+  // Devuelve la URL HTTPS segura que luego se guarda como receiptUrl en Firestore.
   return data.secure_url;
 }

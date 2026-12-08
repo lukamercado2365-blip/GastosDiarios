@@ -1,4 +1,8 @@
-// Pantalla de Ajustes: configura recordatorio diario (horario y prueba) y modo oscuro.
+/*
+ * Archivo: src/Screens/SettingsScreen.js
+ * Responsabilidad: pantalla de Ajustes para configurar recordatorios diarios (permiso, horario y prueba) y modo oscuro.
+ * Se conecta con: SettingsContext.js, useDailyReminder.js, notifications.js y App.js.
+ */
 import React from 'react';
 import {
   Modal,
@@ -17,8 +21,8 @@ import { useSettings } from '../context/SettingsContext';
 import { useDailyReminder } from '../hooks/useDailyReminder';
 import { REMINDER_PRESETS } from '../services/notifications';
 
+// Recibe onNavigateBack para regresar al listado; delega la lógica de alarmas en useDailyReminder y el tema en useSettings.
 export default function SettingsScreen({ onNavigateBack }) {
-  // Conecta tema oscuro global y lógica completa del recordatorio diario (permiso + horarios + prueba)
   const { settings, theme, setDarkMode } = useSettings();
   const {
     isSupported,

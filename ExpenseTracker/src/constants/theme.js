@@ -1,4 +1,8 @@
-// Paletas de colores para el modo claro y el modo oscuro usadas por todas las pantallas.
+/*
+ * Archivo: src/constants/theme.js
+ * Responsabilidad: define las paletas de colores para modo claro y oscuro y expone getTheme().
+ * Se conecta con: SettingsContext.js (lo provee) y todas las pantallas que aplican el tema activo.
+ */
 export const LIGHT_THEME = {
   isDark: false,
   statusBarStyle: 'dark',

@@ -1,3 +1,8 @@
+/*
+ * Archivo: src/Components/TicketCameraModal.js
+ * Responsabilidad: componente reutilizable de cámara guiada con expo-camera, recuadro de encuadre, linterna y cálculo de recorte.
+ * Se conecta con: receiptImage.js (calculateFrameCropRect), ExpenseFormScreen.js y ExpenseDetailScreen.js.
+ */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -13,25 +18,22 @@ import { Ionicons } from '@expo/vector-icons';
 import { CameraView } from 'expo-camera';
 import { calculateFrameCropRect } from '../services/receiptImage';
 
-/**
- * Modal de cámara guiada con `expo-camera` (`CameraView`).
- * Renderiza el overlay guía como hermano de `CameraView` (sin hijos anidados)
- * y espera a que el modal termine de mostrarse y medirse antes de montar `CameraView`,
- * evitando que `PreviewView` en Android quede recortado por animaciones de apertura.
- */
+// Contenido interno montado solo cuando visible=true para reiniciar estados de cámara y linterna en cada apertura.
 function TicketCameraModalContent({
   onClose,
   onCapture,
   onSwitchToSystemCamera,
 }) {
-  // Refs y estados para cámara, flash, carga segura del preview y medición de coordenadas
+  // Referencia al componente nativo CameraView para disparar takePictureAsync().
   const cameraRef = useRef(null);
   const rafRef = useRef(null);
   const [torchEnabled, setTorchEnabled] = useState(false);
   const [isTakingPicture, setIsTakingPicture] = useState(false);
   const [isModalShown, setIsModalShown] = useState(false);
   const [isCameraReady, setIsCameraReady] = useState(false);
+  // Dimensiones reales del contenedor para dimensionar el preview y mapear coordenadas del recorte.
   const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
+  // Guarda offsets relativos medidos por onLayout para obtener la posición exacta del marco verde en pantalla.
   const layoutRectsRef = useRef({
     overlay: { x: 0, y: 0 },
     frameContainer: { x: 0, y: 0 },
@@ -39,9 +41,8 @@ function TicketCameraModalContent({
     ticketFrame: { x: 0, y: 0, width: 0, height: 0 },
   });
 
-  // Espera a que el modal termine de mostrarse/medirse antes de montar CameraView (evita recorte en Android)
+  // Efecto de montaje ([]): asegura que isModalShown pase a true incluso en entornos donde Modal.onShow no se dispare.
   useEffect(() => {
-    // Respaldo por si `onShow` no se dispara en algún entorno (ej. Web).
     const fallbackTimer = setTimeout(() => {
       setIsModalShown(true);
     }, 180);
@@ -55,6 +56,7 @@ function TicketCameraModalContent({
     };
   }, []);
 
+  // Espera al siguiente frame de animación tras onShow antes de montar CameraView (evita vista recortada en Android).
   const handleModalShow = useCallback(() => {
     if (rafRef.current !== null) {
       cancelAnimationFrame(rafRef.current);
@@ -65,7 +67,7 @@ function TicketCameraModalContent({
     });
   }, []);
 
-  // Registra el tamaño de la vista y la posición del marco guía en pantalla
+  // Registra el tamaño de la vista y la posición del marco guía en pantalla.
   const handleContainerLayout = useCallback((event) => {
     const { width, height } = event.nativeEvent.layout;
     if (width > 0 && height > 0) {
@@ -80,6 +82,7 @@ function TicketCameraModalContent({
     layoutRectsRef.current[key] = { x, y, width, height };
   }, []);
 
+  // DECISIÓN: Montar CameraView recién cuando el modal es visible y está medido evita que PreviewView en Android arranque con tamaño 0.
   const shouldMountCamera =
     isModalShown && containerSize.width > 0 && containerSize.height > 0;
 
@@ -88,6 +91,7 @@ function TicketCameraModalContent({
     onClose?.();
   }, [onClose]);
 
+  // Si falla el hardware de cámara dentro del modal, ofrece pasar a la cámara nativa del sistema.
   const handleCameraMountError = useCallback(
     (event) => {
       console.warn('Error al montar CameraView:', event?.nativeEvent?.message);
@@ -111,7 +115,7 @@ function TicketCameraModalContent({
     [handleClose, onSwitchToSystemCamera]
   );
 
-  // Captura la foto en máxima calidad y calcula el recorte exacto al marco verde
+  // Toma la foto en máxima calidad, traduce el recuadro guía a píxeles de imagen y entrega { ...photo, cropRect } a onCapture.
   const handleTakePicture = async () => {
     if (!cameraRef.current || isTakingPicture) {
       return;
@@ -124,7 +128,6 @@ function TicketCameraModalContent({
       });
 
       if (photo?.uri) {
-        // Suma las posiciones medidas en pantalla y calcula el recorte exacto dentro de la foto.
         const { overlay, frameContainer, maskMiddleRow, ticketFrame } = layoutRectsRef.current;
         const frameRect = {
           x: overlay.x + frameContainer.x + maskMiddleRow.x + ticketFrame.x,
@@ -177,7 +180,7 @@ function TicketCameraModalContent({
       onRequestClose={handleClose}
     >
       <View style={styles.container} onLayout={handleContainerLayout}>
-        {/* 1. Preview en vivo de la cámara trasera (solo se monta cuando el modal ya está medido) */}
+        {/* 1. Preview en vivo: en Expo SDK 58 CameraView no debe llevar hijos adentro, por eso el overlay va como hermano. */}
         {shouldMountCamera ? (
           <CameraView
             ref={cameraRef}
@@ -300,6 +303,7 @@ function TicketCameraModalContent({
   );
 }
 
+// Componente público: recibe { visible, onClose, onCapture, onSwitchToSystemCamera } y desmonta la cámara al cerrarse.
 export default function TicketCameraModal({
   visible,
   onClose,

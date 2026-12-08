@@ -1,4 +1,8 @@
-// Hook que encapsula disponibilidad, explicación previa, lectura/confirmación y copia en el portapapeles.
+/*
+ * Archivo: src/hooks/useClipboard.js
+ * Responsabilidad: hook que encapsula el estado del sensor Portapapeles (disponibilidad, diálogo previo, parseo, confirmación y copiado).
+ * Se conecta con: clipboard.js, storageKeys.js, ExpenseFormScreen.js y ExpenseDetailScreen.js.
+ */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { STORAGE_KEYS } from '../constants/storageKeys';
@@ -11,20 +15,29 @@ import {
   writeClipboardText,
 } from '../services/clipboard';
 
+// DECISIÓN: Encapsular el portapapeles en un hook propio mantiene a las pantallas libres de lógica de permisos, timers y manejo de errores.
 export function useClipboard() {
-  // Estados de disponibilidad, progreso, modales de explicación/confirmación y datos detectados
+  // Indica si la API funciona en este entorno (false deshabilita el botón y muestra aviso manual).
   const [isAvailable, setIsAvailable] = useState(true);
+  // Muestra spinner mientras se lee de forma asíncrona el texto copiado.
   const [isReading, setIsReading] = useState(false);
+  // Activa el feedback temporal "Copiado" durante 2 segundos en ExpenseDetailScreen.
   const [isCopied, setIsCopied] = useState(false);
+  // Mensaje informativo cuando falla lectura, falta permiso o el texto no trae monto válido.
   const [error, setError] = useState(null);
+  // Recuerda si el usuario ya aceptó el modal explicativo inicial (guardado en AsyncStorage).
   const [hasAcceptedExplanation, setHasAcceptedExplanation] = useState(false);
+  // Controla la visibilidad del modal previo antes del primer acceso al portapapeles.
   const [prePermissionVisible, setPrePermissionVisible] = useState(false);
+  // Controla el modal de confirmación con monto, título y categoría detectados antes de pisar el formulario.
   const [confirmationVisible, setConfirmationVisible] = useState(false);
+  // Almacena temporalmente { amount, suggestedTitle, suggestedCategory } mientras el usuario decide confirmar.
   const [detectedExpense, setDetectedExpense] = useState(null);
 
+  // Ref del timeout de "Copiado" para cancelarlo si se vuelve a copiar o se desmonta la pantalla.
   const copiedTimerRef = useRef(null);
 
-  // Al montar: verifica si el portapapeles funciona en el entorno y si ya aceptó la explicación previa
+  // Efecto al montar ([]): verifica disponibilidad segura (sin leer contenido) y si ya aceptó la explicación en AsyncStorage.
   useEffect(() => {
     let isMounted = true;
 
@@ -64,7 +77,7 @@ export function useClipboard() {
     };
   }, []);
 
-  // Lee el portapapeles, extrae monto/título/categoría y pide confirmación antes de llenar el formulario.
+  // Lee el portapapeles bajo demanda, extrae monto/título/categoría y abre confirmación; ante falla degrada dejando el formulario intacto.
   const readAndDetect = useCallback(async () => {
     setIsReading(true);
     setError(null);
@@ -109,7 +122,7 @@ export function useClipboard() {
     }
   }, []);
 
-  // Acción del botón "Pegar": muestra explicación la primera vez o lee directo si ya la aceptó
+  // DECISIÓN: Nunca leemos al montar por privacidad; recién al tocar el botón verificamos entorno, mostramos explicación la primera vez y luego leemos.
   const pasteFromClipboard = useCallback(async () => {
     setError(null);
 
@@ -128,7 +141,7 @@ export function useClipboard() {
     await readAndDetect();
   }, [hasAcceptedExplanation, readAndDetect]);
 
-  // Guarda que el usuario aceptó la explicación inicial y ejecuta la lectura
+  // Guarda en AsyncStorage que aceptó la explicación inicial para no repetirla y dispara la lectura.
   const confirmPrePermission = useCallback(async () => {
     setPrePermissionVisible(false);
     setHasAcceptedExplanation(true);
@@ -146,7 +159,7 @@ export function useClipboard() {
     setPrePermissionVisible(false);
   }, []);
 
-  // Devuelve los datos detectados para rellenar el formulario al confirmar en el modal
+  // Cierra el modal de confirmación y entrega al formulario los datos detectados para aplicarlos.
   const confirmDetectedExpense = useCallback(() => {
     const selected = detectedExpense;
     setConfirmationVisible(false);
@@ -159,6 +172,7 @@ export function useClipboard() {
     setDetectedExpense(null);
   }, []);
 
+  // Copia texto al portapapeles y activa isCopied durante 2 segundos como feedback visual.
   const copyToClipboard = useCallback(async (text) => {
     const success = await writeClipboardText(text);
     if (!success) {

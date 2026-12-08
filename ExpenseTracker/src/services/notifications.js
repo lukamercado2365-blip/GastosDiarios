@@ -1,4 +1,8 @@
-// Servicio de notificaciones locales diarias con expo-notifications y fallback seguro para Expo Go.
+/*
+ * Archivo: src/services/notifications.js
+ * Responsabilidad: encapsula expo-notifications para programar recordatorios locales diarios, gestionar permisos y persistir horario/ID en AsyncStorage.
+ * Se conecta con: storageKeys.js y useDailyReminder.js.
+ */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   AndroidImportance,
@@ -24,7 +28,7 @@ export const REMINDER_PRESETS = [
   { label: '21:30', hour: 21, minute: 30 },
 ];
 
-// Configura cómo se muestran las notificaciones si llegan mientras la app está abierta
+// Configura la política de primer plano para mostrar la alerta incluso cuando la app está abierta.
 try {
   if (Platform.OS !== 'web' && typeof setNotificationHandler === 'function') {
     setNotificationHandler({
@@ -40,11 +44,12 @@ try {
   console.warn('No se pudo configurar el manejador de notificaciones:', error);
 }
 
+// Indica si el entorno soporta notificaciones locales de Expo (solo Android e iOS; Web usa degradación elegante).
 export function isNotificationsSupported() {
   return Platform.OS !== 'web';
 }
 
-// Convierte hora y minuto en texto HH:MM
+// Formatea { hour, minute } como cadena "HH:MM" para mostrar en la interfaz de Ajustes.
 export function formatReminderTime(time = DEFAULT_REMINDER_TIME) {
   const hour = String(Number.isFinite(time?.hour) ? time.hour : DEFAULT_REMINDER_TIME.hour).padStart(2, '0');
   const minute = String(Number.isFinite(time?.minute) ? time.minute : DEFAULT_REMINDER_TIME.minute).padStart(2, '0');
@@ -53,7 +58,7 @@ export function formatReminderTime(time = DEFAULT_REMINDER_TIME) {
 
 let androidChannelUnavailable = false;
 
-// Crea el canal de notificaciones requerido en Android (y tolera limitaciones de Expo Go)
+// Crea el canal de notificaciones exigido desde Android 8+; si Expo Go no expone el módulo nativo, degrada al canal por defecto.
 async function ensureAndroidChannel() {
   if (
     androidChannelUnavailable ||
@@ -63,7 +68,6 @@ async function ensureAndroidChannel() {
     return false;
   }
 
-  // Crea el canal si Android y el dispositivo lo permiten; si Expo Go falla, usa canal por defecto
   try {
     await setNotificationChannelAsync(ANDROID_CHANNEL_ID, {
       name: 'Recordatorios diarios',
@@ -83,7 +87,7 @@ async function ensureAndroidChannel() {
   }
 }
 
-// Consulta y solicita permisos de notificaciones al sistema operativo
+// Consulta el estado del permiso de notificaciones sin lanzar diálogo al usuario.
 export async function getNotificationPermission() {
   if (!isNotificationsSupported()) {
     return { granted: false, status: 'unavailable', canAskAgain: false };
@@ -91,6 +95,7 @@ export async function getNotificationPermission() {
   return getPermissionsAsync();
 }
 
+// Pide permiso al sistema operativo y, si se aprueba, registra el canal Android.
 export async function requestNotificationPermission() {
   if (!isNotificationsSupported()) {
     return { granted: false, status: 'unavailable', canAskAgain: false };
@@ -102,11 +107,12 @@ export async function requestNotificationPermission() {
   return permission;
 }
 
+// Abre Ajustes del sistema operativo como salida cuando el usuario bloqueó notificaciones.
 export async function openDeviceSettings() {
   return Linking.openSettings();
 }
 
-// Lee y persiste el horario elegido para el recordatorio en AsyncStorage
+// Lee desde AsyncStorage ('@expensetracker/notification_reminder_time') el horario elegido o devuelve 20:00 por defecto.
 export async function loadReminderTime(storage = AsyncStorage) {
   try {
     const raw = await storage.getItem(STORAGE_KEYS.NOTIFICATION_REMINDER_TIME);
@@ -132,6 +138,7 @@ export async function loadReminderTime(storage = AsyncStorage) {
   }
 }
 
+// Valida y guarda el horario de recordatorio elegido en AsyncStorage.
 export async function saveReminderTime(time, storage = AsyncStorage) {
   const normalized = {
     hour: Number.isInteger(time?.hour) ? time.hour : DEFAULT_REMINDER_TIME.hour,
@@ -141,7 +148,7 @@ export async function saveReminderTime(time, storage = AsyncStorage) {
   return normalized;
 }
 
-// Cancela cualquier recordatorio programado anterior usando el ID guardado
+// Cancela en el sistema operativo la notificación diaria previa cuyo ID estaba guardado en AsyncStorage.
 export async function cancelDailyExpenseReminder(storage = AsyncStorage) {
   try {
     const existingId = await storage.getItem(STORAGE_KEYS.NOTIFICATION_REMINDER_ID);
@@ -159,7 +166,8 @@ export async function cancelDailyExpenseReminder(storage = AsyncStorage) {
   }
 }
 
-// Programa el recordatorio diario repetitivo y guarda su ID para poder cancelarlo luego.
+// Programa el disparador diario (DAILY) a la hora indicada y guarda su identificador en AsyncStorage para evitar duplicados al reprogramar.
+// DECISIÓN: Usamos notificaciones locales programadas porque funcionan directo en Expo Go sin servidor push remoto (FCM/APNs).
 export async function scheduleDailyExpenseReminder(
   hour = DEFAULT_REMINDER_TIME.hour,
   minute = DEFAULT_REMINDER_TIME.minute,
@@ -191,7 +199,7 @@ export async function scheduleDailyExpenseReminder(
   return identifier;
 }
 
-// Dispara una notificación local de prueba a los 2 segundos.
+// Dispara una única notificación local a los 2 segundos para probar que los permisos y el canal funcionan.
 export async function sendTestNotificationNow() {
   if (!isNotificationsSupported()) {
     return null;

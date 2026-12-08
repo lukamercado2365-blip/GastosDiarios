@@ -1,4 +1,8 @@
-// Catálogo compartido de categorías de gastos (ícono y color) con búsqueda tolerante.
+/*
+ * Archivo: src/data/categories.js
+ * Responsabilidad: define el catálogo fijo de categorías (ícono y color) y su buscador tolerante.
+ * Se conecta con: App.js, ExpenseFormScreen.js, ExpenseDetailScreen.js y clipboard.js.
+ */
 export const CATEGORIES = [
   { id: 'food', label: 'Alimentación', icon: 'fast-food-outline', color: '#D1495B' },
   { id: 'transport', label: 'Transporte', icon: 'car-outline', color: '#00798C' },
@@ -12,6 +16,7 @@ export const CATEGORIES = [
   { id: 'other', label: 'Otros', icon: 'ellipsis-horizontal', color: '#6C757D' },
 ];
 
+// Busca una categoría por id, etiqueta o prefijo (soporta textos viejos) y devuelve un objeto con ícono y color.
 export function getCategory(category) {
   if (!category) {
     return CATEGORIES.find((c) => c.id === 'other');

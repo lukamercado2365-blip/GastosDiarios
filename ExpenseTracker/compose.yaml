@@ -11,7 +11,7 @@ services:
       - ~/.expo:/root/.expo
     environment:
       - EXPO_TELEMETRY_DISABLED=1
-    command: ["npx", "expo", "start", "--tunnel", "ngrok", "--port", "8081"]
+    command: ["sh", "-c", "npm ci && npx expo start --tunnel ngrok --port 8081"]
     stdin_open: true
     tty: true
 

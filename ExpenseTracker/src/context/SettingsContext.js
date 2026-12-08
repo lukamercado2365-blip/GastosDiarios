@@ -1,4 +1,8 @@
-// Contexto global de preferencias (notificaciones y modo oscuro), sincronizadas con AsyncStorage.
+/*
+ * Archivo: src/context/SettingsContext.js
+ * Responsabilidad: administra las preferencias locales del dispositivo (notificaciones y modo oscuro) y las persiste en AsyncStorage.
+ * Se conecta con: storageKeys.js, theme.js, App.js, SettingsScreen.js y useDailyReminder.js.
+ */
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { STORAGE_KEYS } from '../constants/storageKeys';
@@ -6,18 +10,22 @@ import { getTheme } from '../constants/theme';
 
 const SettingsContext = createContext(null);
 
-// Valores iniciales si es la primera vez que se abre la app
+// Valores iniciales por defecto cuando es el primer inicio y todavía no hay datos guardados.
 const DEFAULT_SETTINGS = {
   notifications: true,
   darkMode: false,
 };
 
+// Proveedor global que hidrata las preferencias desde AsyncStorage al arrancar y guarda cada cambio posterior.
 export function SettingsProvider({ children }) {
+  // Preferencias activas en memoria; comienzan con DEFAULT_SETTINGS hasta hidratar desde disco.
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+  // DECISIÓN: La bandera isLoaded indica si AsyncStorage ya terminó de leerse; sin ella, el efecto de guardado pisaría los datos reales con DEFAULT_SETTINGS al montar.
   const [isLoaded, setIsLoaded] = useState(false);
+  // Bandera de seguridad: si falló la lectura o el JSON vino corrupto, bloquea el guardado para no destruir datos previos.
   const [hydrationFailed, setHydrationFailed] = useState(false);
 
-  // Al montar: lee las preferencias guardadas en AsyncStorage
+  // Efecto de carga inicial ([]): se ejecuta una sola vez al montar para leer la clave '@expensetracker/settings'.
   useEffect(() => {
     let isMounted = true;
 
@@ -25,6 +33,7 @@ export function SettingsProvider({ children }) {
       try {
         const savedSettings = await AsyncStorage.getItem(STORAGE_KEYS.SETTINGS);
 
+        // Evita actualizar estado si el componente se desmontó antes de terminar la lectura asíncrona.
         if (!isMounted) {
           return;
         }
@@ -32,6 +41,7 @@ export function SettingsProvider({ children }) {
         if (savedSettings !== null) {
           const parsedSettings = JSON.parse(savedSettings);
           if (parsedSettings && typeof parsedSettings === 'object' && !Array.isArray(parsedSettings)) {
+            // Valida tipo campo por campo para tolerar objetos parciales o versiones viejas guardadas.
             setSettings({
               notifications:
                 typeof parsedSettings.notifications === 'boolean'
@@ -66,7 +76,8 @@ export function SettingsProvider({ children }) {
     };
   }, []);
 
-  // Persiste cambios recién después de terminar la carga inicial para no pisar datos guardados.
+  // Efecto de guardado ([settings, isLoaded, hydrationFailed]): persiste en AsyncStorage cada cambio solo después de hidratar sin errores.
+  // DECISIÓN: Guardamos preferencias en AsyncStorage (local) y no en Firestore porque tema y alarmas son propios de cada teléfono y deben cargar sin red.
   useEffect(() => {
     if (!isLoaded || hydrationFailed) {
       return;
@@ -83,11 +94,12 @@ export function SettingsProvider({ children }) {
     saveSettings();
   }, [settings, isLoaded, hydrationFailed]);
 
-  // Acciones públicas para cambiar ajustes y paleta de tema actual (claro/oscuro)
+  // Actualiza el flag de notificaciones conservando el resto del objeto de preferencias.
   const setNotifications = (value) => {
     setSettings((prev) => ({ ...prev, notifications: Boolean(value) }));
   };
 
+  // Activa o desactiva el modo oscuro global.
   const setDarkMode = (value) => {
     setSettings((prev) => ({ ...prev, darkMode: Boolean(value) }));
   };
@@ -109,6 +121,7 @@ export function SettingsProvider({ children }) {
   );
 }
 
+// Hook de acceso al contexto: valida que se use dentro de SettingsProvider y devuelve { settings, theme, isLoaded, setNotifications, setDarkMode }.
 export function useSettings() {
   const context = useContext(SettingsContext);
   if (!context) {

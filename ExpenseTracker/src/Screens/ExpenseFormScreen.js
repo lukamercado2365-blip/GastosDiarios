@@ -1,4 +1,8 @@
-// Formulario de alta y edición de gastos: integra portapapeles, cámara/galería, Cloudinary y cola offline.
+/*
+ * Archivo: src/Screens/ExpenseFormScreen.js
+ * Responsabilidad: formulario para crear o editar gastos con validaciones, autocompletado desde portapapeles y adjunto/subida de comprobantes.
+ * Se conecta con: ExpensesContext.js, SettingsContext.js, useClipboard.js, useReceiptPicker.js, cloudinary.js, receiptImage.js, TicketCameraModal.js y categories.js.
+ */
 import { useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -27,10 +31,11 @@ import { useReceiptPicker } from '../hooks/useReceiptPicker';
 import { uploadReceipt } from '../services/cloudinary';
 import { formatFileSize } from '../services/receiptImage';
 
+// Recibe onNavigateToExpenses para volver al listado y initialExpense (null en alta, objeto gasto en edición).
 export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense = null }) {
-  // Contextos globales, sensor de portapapeles y selector/cámara de comprobantes
   const { addExpense, updateExpense, queueReceiptUpload, cancelPendingReceiptUpload } = useExpenses();
   const { theme } = useSettings();
+  // Sensor Portapapeles: lectura bajo demanda, modales de explicación/confirmación y errores controlados.
   const {
     isAvailable: isClipboardAvailable,
     isReading: isReadingClipboard,
@@ -45,6 +50,7 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
     cancelDetectedExpense,
     clearError: clearClipboardError,
   } = useClipboard();
+  // Captura/selección y optimización local de comprobantes (cámara guiada, cámara nativa o galería).
   const {
     receipt,
     isProcessing: isProcessingReceipt,
@@ -61,7 +67,7 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
     switchToSystemCamera,
     clearReceipt,
   } = useReceiptPicker();
-  // Estados del formulario (modo alta o edición según venga initialExpense)
+  // Define si el formulario crea un registro nuevo o edita uno existente.
   const isEditing = Boolean(initialExpense);
   const [nombre, setNombre] = useState(
     initialExpense ? (initialExpense.title || initialExpense.description || '') : ''
@@ -78,14 +84,16 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
   const [categoryMenuVisible, setCategoryMenuVisible] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isUploadingReceipt, setIsUploadingReceipt] = useState(false);
+  // Cachea { uri, url } tras subir a Cloudinary para no re-subir el mismo archivo si el usuario reintenta guardar.
   const [uploadedReceipt, setUploadedReceipt] = useState(null);
+  // DECISIÓN: Ref síncrona anti-doble envío; frena taps repetidos antes de que React aplique setIsSaving(true).
   const isSavingRef = useRef(false);
 
-  // Validación mínima antes de habilitar el botón Guardar
+  // Normaliza coma decimal y habilita Guardar solo con nombre no vacío, monto > 0 y categoría elegida.
   const parsedAmount = Number(monto.replace(',', '.'));
   const isValid = nombre.trim().length > 0 && Number.isFinite(parsedAmount) && parsedAmount > 0 && categoria !== null;
 
-  // Valida campos, sube comprobante a Cloudinary (o lo encola si no hay red) y guarda en Firestore.
+  // Flujo completo de guardado: valida -> sube foto a Cloudinary (o encola offline) -> guarda gasto + receiptUrl en Firestore.
   const handleGuardar = async ({ saveWithoutReceipt = false, queueOfflineReceipt = false } = {}) => {
     if (isSavingRef.current) return;
     if (!isValid) {
@@ -114,6 +122,7 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
             netState && (netState.isConnected === false || netState.isInternetReachable === false);
 
           if (isCurrentlyOffline) {
+            // Sin red: guardamos el gasto con receiptUrl nulo/previo y dejamos la foto en la cola offline persistente.
             queuedOffline = true;
             receiptUrl = isEditing ? (initialExpense.receiptUrl ?? null) : null;
           } else {
@@ -152,7 +161,7 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
         pendingWrite = writeResult?.promise ?? writeResult;
       }
 
-      // Esperamos solo a Cloudinary; Firestore resuelve en segundo plano vía Sync Queue local.
+      // DECISIÓN: No hacemos await sobre Firestore para que, si no hay internet, la Sync Queue en RAM no bloquee la navegación.
       Promise.resolve(pendingWrite).catch((writeError) => {
         console.error('Error al sincronizar el gasto con Firestore:', writeError);
       });
@@ -185,6 +194,7 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
       );
     } catch (error) {
       if (uploadFailed) {
+        // Si falló Cloudinary, ofrecemos cancelar, reintentar o mandar la foto a la cola offline sin perder el formulario.
         Alert.alert(
           'No se pudo subir el comprobante',
           `${error.message || 'Revisá tu conexión e intentá nuevamente.'}\n\nPodés guardar el comprobante en la cola offline para subirlo automáticamente al reconectar, o reintentar ahora.`,
@@ -207,7 +217,7 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
   const originalSizeLabel = formatFileSize(receipt?.originalSizeBytes);
   const optimizedSizeLabel = formatFileSize(receipt?.optimizedSizeBytes);
 
-  // Calcula qué campos ya escritos se van a pisar si el usuario confirma el pegado del portapapeles
+  // Detecta qué campos ya tenían texto escrito para advertir al usuario antes de sobrescribirlos con el portapapeles.
   const willOverwriteMonto = monto.trim().length > 0;
   const willOverwriteNombre = Boolean(detectedExpense?.suggestedTitle) && nombre.trim().length > 0;
   const willOverwriteCategoria = Boolean(detectedExpense?.suggestedCategory) && categoria !== null;
@@ -222,7 +232,7 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
       : `${overwrittenFields.slice(0, -1).join(', ')} y ${overwrittenFields[overwrittenFields.length - 1]}`;
   const hasOverwriteWarning = overwrittenFields.length > 0;
 
-  // Aplica en los inputs los datos detectados del portapapeles tras confirmar en el modal
+  // Carga en los inputs los datos validados del portapapeles recién cuando el usuario confirma en el modal.
   const handleApplyDetectedExpense = () => {
     const data = confirmDetectedExpense();
     if (!data) {

@@ -1,4 +1,8 @@
-// Contexto global de gastos: Auth anónimo, sincronización real-time con Firestore y cola offline de fotos.
+/*
+ * Archivo: src/context/ExpensesContext.js
+ * Responsabilidad: gestiona el estado global de gastos con Firebase Auth anónima, Firestore en tiempo real y cola offline de comprobantes.
+ * Se conecta con: firebase.js, cloudinary.js, receiptUploadQueue.js, App.js, WelcomeScreen.js, ExpenseFormScreen.js y ExpenseDetailScreen.js.
+ */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import NetInfo from '@react-native-community/netinfo';
 import { onAuthStateChanged, signInAnonymously } from 'firebase/auth';
@@ -24,15 +28,17 @@ import {
 
 const ExpensesContext = createContext(null);
 
-// Helpers para apuntar a la subcolección privada del usuario y normalizar campos antes de guardar
+// Resuelve la colección privada users/{uid}/expenses exigida por las reglas de seguridad de Firestore.
 function getExpensesCollection(uid) {
   return uid ? collection(db, 'users', uid, 'expenses') : collection(db, 'expenses');
 }
 
+// Resuelve la referencia a un documento de gasto puntual dentro de la subcolección del usuario.
 function getExpenseDoc(uid, id) {
   return uid ? doc(db, 'users', uid, 'expenses', id) : doc(db, 'expenses', id);
 }
 
+// Normaliza tipos y nombres de campos antes de escribir en Firestore; guarda title y description por compatibilidad con sprints previos.
 function normalizeExpensePayload(data) {
   const title = data.title || data.description || 'Sin título';
   const categoryName = typeof data.category === 'object' && data.category !== null
@@ -49,15 +55,23 @@ function normalizeExpensePayload(data) {
   };
 }
 
+// Proveedor global que expone la lista combinada de gastos, operaciones CRUD y sincronización automática de fotos pendientes.
 export function ExpensesProvider({ children }) {
-  // Estados de lista cruda de Firestore, auth, carga inicial y cola de comprobantes offline
+  // Gastos recibidos directamente desde Firestore (sin enriquecer con la cola local).
   const [rawExpenses, setRawExpenses] = useState([]);
+  // Se marca en true cuando llega el primer snapshot de Firestore (o al inicio si Firebase no está configurado).
   const [isLoaded, setIsLoaded] = useState(() => !isFirebaseConfigured || !db);
+  // UID anónimo asignado por Firebase Auth para aislar los gastos de cada instalación.
   const [userId, setUserId] = useState(null);
+  // Espera a que Auth resuelva antes de suscribirse a Firestore, evitando lecturas sin permisos.
   const [authReady, setAuthReady] = useState(() => !isFirebaseConfigured || !auth);
+  // Comprobantes guardados localmente que esperan conexión para subirse a Cloudinary.
   const [pendingReceipts, setPendingReceipts] = useState([]);
+  // Indica que la cola local de AsyncStorage ya se leyó en memoria antes de intentar vaciarla.
   const [isQueueLoaded, setIsQueueLoaded] = useState(false);
+  // Muestra el banner azul "Subiendo comprobantes pendientes…" mientras corre la cola.
   const [isSyncingReceipts, setIsSyncingReceipts] = useState(false);
+  // Refs espejo para que callbacks memorizados y listeners de red lean siempre el valor actual sin recrearse.
   const userIdRef = useRef(null);
   const pendingReceiptsRef = useRef([]);
 
@@ -69,7 +83,7 @@ export function ExpensesProvider({ children }) {
     pendingReceiptsRef.current = pendingReceipts;
   }, [pendingReceipts]);
 
-  // Al iniciar la app: lee desde AsyncStorage las fotos pendientes que quedaron en cola offline
+  // Efecto de inicio ([]): hidrata desde AsyncStorage los comprobantes pendientes que sobrevivieron a cierres de la app.
   useEffect(() => {
     let mounted = true;
     loadPendingReceiptQueue()
@@ -90,7 +104,8 @@ export function ExpensesProvider({ children }) {
     };
   }, []);
 
-  // Inicia sesión anónima automática para aislar los gastos por usuario en Firestore.
+  // Efecto de autenticación ([]): inicia sesión anónima si no hay sesión previa para cumplir con firestore.rules.
+  // DECISIÓN: Auth anónima protege los datos por UID sin pedir registro, aunque separa los datos entre dispositivos distintos.
   useEffect(() => {
     if (!isFirebaseConfigured || !auth) {
       return undefined;
@@ -109,7 +124,8 @@ export function ExpensesProvider({ children }) {
     });
   }, []);
 
-  // Suscripción en tiempo real a Firestore; includeMetadataChanges detecta escrituras offline pendientes.
+  // Efecto de suscripción ([authReady, userId]): escucha cambios en tiempo real ordenados por fecha y detecta escrituras offline.
+  // DECISIÓN: includeMetadataChanges: true expone hasPendingWrites para avisar qué gastos están solo en la Sync Queue en RAM.
   useEffect(() => {
     if (!authReady || !isFirebaseConfigured || !db) {
       return undefined;
@@ -138,7 +154,7 @@ export function ExpensesProvider({ children }) {
     );
   }, [authReady, userId]);
 
-  // Actualiza solo la URL del comprobante en Firestore usando updateDoc
+  // Actualiza únicamente el campo receiptUrl de un gasto existente en Firestore mediante updateDoc.
   const updateExpenseReceipt = useCallback(async (id, receiptUrl, explicitUserId = undefined) => {
     if (!isFirebaseConfigured || !db) {
       console.warn('Firestore no está configurado. Verificá las variables EXPO_PUBLIC_FIREBASE_*.');
@@ -149,7 +165,7 @@ export function ExpensesProvider({ children }) {
     return updateDoc(getExpenseDoc(targetUid, id), { receiptUrl: receiptUrl ?? null });
   }, []);
 
-  // Sube todas las fotos pendientes de la cola a Cloudinary y actualiza cada gasto en Firestore
+  // Procesa la cola offline: sube cada foto a Cloudinary y actualiza su receiptUrl en Firestore.
   const flushPendingReceipts = useCallback(async () => {
     if (!isFirebaseConfigured || !db || !isCloudinaryConfigured) {
       return { processed: 0, failed: 0, queue: pendingReceiptsRef.current };
@@ -170,7 +186,7 @@ export function ExpensesProvider({ children }) {
     }
   }, [updateExpenseReceipt]);
 
-  // Al iniciar online o recuperar conectividad, intentamos subir los comprobantes pendientes en cola.
+  // Efecto de reconexión ([authReady, flushPendingReceipts, isQueueLoaded]): vacía la cola offline apenas hay internet tras hidratar Auth y AsyncStorage.
   useEffect(() => {
     if (!authReady || !isQueueLoaded || !isFirebaseConfigured || !db || !isCloudinaryConfigured) {
       return undefined;
@@ -200,7 +216,7 @@ export function ExpensesProvider({ children }) {
     };
   }, [authReady, flushPendingReceipts, isQueueLoaded]);
 
-  // Operaciones sobre la cola local de fotos (agregar o cancelar un pendiente)
+  // Guarda la foto en almacenamiento persistente y la suma a la cola offline asociada al expenseId.
   const queueReceiptUpload = useCallback(async (expenseId, receiptFile) => {
     const nextQueue = await enqueuePendingReceiptUpload({
       expenseId,
@@ -214,6 +230,7 @@ export function ExpensesProvider({ children }) {
     return nextQueue;
   }, []);
 
+  // Elimina una entrada de la cola offline y borra su copia local del disco si existía.
   const cancelPendingReceiptUpload = useCallback(async (expenseId) => {
     const nextQueue = await removePendingReceiptUpload(expenseId);
     pendingReceiptsRef.current = nextQueue;
@@ -221,7 +238,8 @@ export function ExpensesProvider({ children }) {
     return nextQueue;
   }, []);
 
-  // CRUD en Firestore: addExpense usa doc()+setDoc() para tener el ID ya disponible offline
+  // Crea un gasto en Firestore y devuelve { id, promise }.
+  // DECISIÓN: Usa doc() + setDoc() en lugar de addDoc() para obtener el ID sincrónicamente offline y poder encolar la foto de inmediato.
   const addExpense = useCallback((data) => {
     if (!isFirebaseConfigured || !db) {
       console.warn('Firestore no está configurado. Verificá las variables EXPO_PUBLIC_FIREBASE_*.');
@@ -234,14 +252,13 @@ export function ExpensesProvider({ children }) {
       createdAt: serverTimestamp(),
     });
 
-    // Devolvemos la referencia con `.id` disponible inmediatamente (útil offline) y la promesa adjunta.
     return {
       id: newDocRef.id,
       promise: writePromise,
     };
   }, []);
 
-  // Actualiza título, monto, categoría, notas o comprobante de un gasto existente
+  // Actualiza los campos de un gasto existente en Firestore usando updateDoc().
   const updateExpense = useCallback(async (id, data) => {
     if (!isFirebaseConfigured || !db) {
       console.warn('Firestore no está configurado. Verificá las variables EXPO_PUBLIC_FIREBASE_*.');
@@ -251,7 +268,7 @@ export function ExpensesProvider({ children }) {
     return updateDoc(getExpenseDoc(userIdRef.current, id), normalizeExpensePayload(data));
   }, []);
 
-  // Borra el gasto de Firestore y limpia su foto pendiente de la cola offline si tenía
+  // Limpia cualquier comprobante pendiente en cola y elimina el documento de Firestore con deleteDoc().
   const removeExpense = useCallback(async (id) => {
     await cancelPendingReceiptUpload(id);
     if (!isFirebaseConfigured || !db) {
@@ -261,7 +278,7 @@ export function ExpensesProvider({ children }) {
     return deleteDoc(getExpenseDoc(userIdRef.current, id));
   }, [cancelPendingReceiptUpload]);
 
-  // Combina los gastos de Firestore con la cola local para mostrar miniaturas offline pendientes.
+  // Combina los gastos de Firestore con la cola local usando useMemo para mostrar miniaturas locales sin esperar a la nube.
   const expenses = useMemo(() => {
     if (pendingReceipts.length === 0) {
       return rawExpenses;
@@ -306,6 +323,7 @@ export function ExpensesProvider({ children }) {
   );
 }
 
+// Hook de acceso al contexto de gastos; lanza error claro si se invoca fuera de ExpensesProvider.
 export function useExpenses() {
   const context = useContext(ExpensesContext);
   if (!context) throw new Error('useExpenses debe ser utilizado dentro de un ExpensesProvider');

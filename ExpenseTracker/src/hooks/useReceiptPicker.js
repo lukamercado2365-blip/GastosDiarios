@@ -1,4 +1,8 @@
-// Hook que encapsula permisos de cámara (just-in-time + pre-permission), galería, cámara guiada y optimización.
+/*
+ * Archivo: src/hooks/useReceiptPicker.js
+ * Responsabilidad: hook que centraliza permisos de cámara just-in-time, diálogo previo, galería, cámara guiada y optimización de comprobantes.
+ * Se conecta con: receiptImage.js, ExpenseFormScreen.js y ExpenseDetailScreen.js.
+ */
 import { useCallback, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import {
@@ -10,15 +14,20 @@ import {
   requestCameraPermission,
 } from '../services/receiptImage';
 
+// DECISIÓN: Reutilizamos este hook tanto en alta (ExpenseFormScreen) como en detalle (ExpenseDetailScreen) pasando el callback opcional onReceiptSelected.
 export function useReceiptPicker({ onReceiptSelected } = {}) {
-  // Estados de la foto optimizada, procesamiento, modal pre-permiso y cámara guiada (Bonus 4)
+  // Imagen optimizada resultante ({ uri, width, height, originalSizeBytes, optimizedSizeBytes }).
   const [receipt, setReceipt] = useState(null);
+  // Muestra spinner mientras ImageManipulator recorta/redimensiona/comprime en el teléfono.
   const [isProcessing, setIsProcessing] = useState(false);
+  // Controla el modal explicativo propio previo a pedir permiso nativo de cámara.
   const [prePermissionVisible, setPrePermissionVisible] = useState(false);
+  // Controla la apertura del visor guiado TicketCameraModal.
   const [customCameraVisible, setCustomCameraVisible] = useState(false);
+  // Recuerda si el usuario eligió cámara 'system' o 'custom' antes de pasar por el modal de pre-permiso.
   const pendingCameraModeRef = useRef('system');
 
-  // Optimiza la foto elegida (máx. 1200px, JPEG 0.6) y notifica al formulario o detalle
+  // Optimiza la imagen capturada o elegida (máx. 1200 px, JPEG 0.6) y notifica a la pantalla consumidora.
   const optimizeAndSelectAsset = useCallback(async (asset) => {
     if (!asset?.uri) {
       return null;
@@ -44,6 +53,7 @@ export function useReceiptPicker({ onReceiptSelected } = {}) {
     }
   }, [onReceiptSelected]);
 
+  // Ignora cancelaciones del selector nativo y manda la primera foto válida a optimización.
   const processPickerResult = useCallback(async (result) => {
     if (!result || result.canceled || !result.assets?.length) {
       return null;
@@ -51,7 +61,7 @@ export function useReceiptPicker({ onReceiptSelected } = {}) {
     return optimizeAndSelectAsset(result.assets[0]);
   }, [optimizeAndSelectAsset]);
 
-  // Abre la galería del teléfono (también funciona como alternativa si se niega la cámara)
+  // Abre la galería del dispositivo; funciona también como alternativa sin permiso de cámara.
   const handleGalleryPress = useCallback(async () => {
     try {
       const result = await openGalleryPicker();
@@ -65,7 +75,7 @@ export function useReceiptPicker({ onReceiptSelected } = {}) {
     }
   }, [processPickerResult]);
 
-  // Degradación elegante si se deniega la cámara: ofrece galería o ir a Ajustes
+  // Degradación elegante si se deniega la cámara: ofrece ir a la galería o abrir Ajustes sin bloquear el gasto.
   const showDeniedFallbackAlert = useCallback(() => {
     Alert.alert(
       'Permiso de cámara denegado',
@@ -85,6 +95,7 @@ export function useReceiptPicker({ onReceiptSelected } = {}) {
     );
   }, [handleGalleryPress]);
 
+  // Lanza la cámara nativa del sistema y optimiza la foto resultante.
   const launchCameraAndOptimize = useCallback(async () => {
     try {
       const result = await openCameraCapture();
@@ -102,7 +113,7 @@ export function useReceiptPicker({ onReceiptSelected } = {}) {
     }
   }, [handleGalleryPress, processPickerResult]);
 
-  // Verifica el permiso antes de abrir la cámara; si nunca se pidió, muestra el diálogo previo propio.
+  // Flujo just-in-time: solo verifica/pide permiso de cámara cuando el usuario toca fotografiar, nunca al abrir la app.
   const requestCameraForMode = useCallback(async (mode) => {
     pendingCameraModeRef.current = mode;
     try {
@@ -122,7 +133,7 @@ export function useReceiptPicker({ onReceiptSelected } = {}) {
         return;
       }
 
-      // Mostramos primero nuestro Pre-Permission Dialog antes de invocar requestCameraPermissionsAsync()
+      // Muestra primero nuestro modal explicativo (Pre-Permission) antes del diálogo nativo del SO.
       setPrePermissionVisible(true);
     } catch (error) {
       console.error('Error al verificar permiso de cámara:', error);
@@ -130,16 +141,17 @@ export function useReceiptPicker({ onReceiptSelected } = {}) {
     }
   }, [launchCameraAndOptimize, showDeniedFallbackAlert]);
 
-  // Acciones expuestas para elegir cámara del sistema, cámara guiada o galería
+  // Abre cámara del sistema verificando permisos primero.
   const handleCameraPress = useCallback(async () => {
     await requestCameraForMode('system');
   }, [requestCameraForMode]);
 
+  // Abre cámara guiada propia (TicketCameraModal) verificando permisos primero.
   const handleCustomCameraPress = useCallback(async () => {
     await requestCameraForMode('custom');
   }, [requestCameraForMode]);
 
-  // Al aceptar nuestro modal pre-permiso, invoca requestCameraPermissionsAsync() del sistema
+  // Tras aceptar el diálogo explicativo, dispara requestCameraPermissionsAsync() del sistema.
   const confirmPrePermission = useCallback(async () => {
     setPrePermissionVisible(false);
     try {
@@ -163,6 +175,7 @@ export function useReceiptPicker({ onReceiptSelected } = {}) {
     setPrePermissionVisible(false);
   }, []);
 
+  // Pasa del modal pre-permiso a galería con un pequeño delay para dejar cerrar el Modal en iOS/Android.
   const switchToGalleryFromPrePermission = useCallback(() => {
     setPrePermissionVisible(false);
     setTimeout(() => {
@@ -179,6 +192,7 @@ export function useReceiptPicker({ onReceiptSelected } = {}) {
     await optimizeAndSelectAsset(photo);
   }, [optimizeAndSelectAsset]);
 
+  // Permite cambiar desde la cámara guiada a la cámara nativa esperando 150 ms al cierre del modal.
   const switchToSystemCamera = useCallback(() => {
     setCustomCameraVisible(false);
     setTimeout(() => {

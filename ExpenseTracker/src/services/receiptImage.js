@@ -1,14 +1,18 @@
-// Servicio de imágenes: permisos de cámara/galería, cálculo de recorte al recuadro y compresión JPEG.
+/*
+ * Archivo: src/services/receiptImage.js
+ * Responsabilidad: encapsula expo-image-picker (permisos y captura nativa) y optimiza fotos localmente con expo-image-manipulator.
+ * Se conecta con: useReceiptPicker.js, TicketCameraModal.js y ExpenseFormScreen.js.
+ */
 import { Linking, Platform } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { File as ExpoFile } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 
-// Límites de optimización: máximo 1200 px de ancho y calidad JPEG 0.6
+// Topes locales de optimización para reducir peso de MB a decenas de KB sin perder legibilidad del ticket.
 export const MAX_RECEIPT_WIDTH = 1200;
 export const RECEIPT_JPEG_QUALITY = 0.6;
 
-// Calcula el peso en bytes a partir de una cadena base64 para medir la compresión resultante
+// Calcula el tamaño exacto en bytes a partir del string base64 devuelto tras la compresión.
 function getBase64ByteLength(base64) {
   if (!base64 || typeof base64 !== 'string') {
     return null;
@@ -21,7 +25,7 @@ function getBase64ByteLength(base64) {
   return Math.floor((sanitized.length * 3) / 4) - padding;
 }
 
-// Obtiene el tamaño real en disco (nativo) o por Blob (web) del archivo original
+// Consulta el peso real del archivo original en disco (nativo) o vía Blob (web) para mostrar la reducción de tamaño.
 async function getUriFileSize(uri, fallbackSize = null) {
   if (typeof fallbackSize === 'number' && fallbackSize > 0) {
     return fallbackSize;
@@ -55,7 +59,7 @@ async function getUriFileSize(uri, fallbackSize = null) {
   }
 }
 
-// Convierte bytes a texto legible ("74.2 KB", "2.64 MB") para mostrar en la vista previa
+// Convierte una cantidad de bytes a texto legible ("74.2 KB", "2.64 MB") o devuelve null si no es válido.
 export function formatFileSize(bytes) {
   if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes <= 0) {
     return null;
@@ -69,19 +73,22 @@ export function formatFileSize(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-// Wrappers de permisos y selectores del sistema (expo-image-picker)
+// Consulta el estado actual del permiso de cámara sin abrir el diálogo del sistema.
 export async function getCameraPermission() {
   return ImagePicker.getCameraPermissionsAsync();
 }
 
+// Dispara el diálogo nativo del sistema operativo para pedir permiso de cámara.
 export async function requestCameraPermission() {
   return ImagePicker.requestCameraPermissionsAsync();
 }
 
+// Abre la pantalla de Ajustes del teléfono cuando el usuario denegó el permiso permanentemente.
 export async function openDeviceSettings() {
   return Linking.openSettings();
 }
 
+// DECISIÓN: Para captura rápida delegamos en la cámara nativa vía expo-image-picker, evitando mantener controles de hardware extra.
 export async function openCameraCapture() {
   return ImagePicker.launchCameraAsync({
     mediaTypes: ['images'],
@@ -89,6 +96,7 @@ export async function openCameraCapture() {
   });
 }
 
+// Abre la galería del dispositivo; en Android/iOS modernos usa el Photo Picker sin requerir permiso amplio de almacenamiento.
 export async function openGalleryPicker() {
   return ImagePicker.launchImageLibraryAsync({
     mediaTypes: ['images'],
@@ -96,10 +104,7 @@ export async function openGalleryPicker() {
   });
 }
 
-/**
- * Calcula el rectángulo de recorte en coordenadas de la imagen capturada
- * a partir del recuadro guía mostrado sobre un `CameraView` con `FILL_CENTER`.
- */
+// Convierte el recuadro guía medido en pantalla a coordenadas reales de la foto (compensando el recorte FILL_CENTER de CameraView).
 export function calculateFrameCropRect({
   imageWidth,
   imageHeight,
@@ -148,10 +153,8 @@ export function calculateFrameCropRect({
   return { originX, originY, width, height };
 }
 
-/**
- * Optimiza la imagen localmente: si trae `cropRect` recorta al recuadro guía,
- * limita el ancho máximo a 1200 px (sin agrandar imágenes menores) y guarda JPEG 0.6.
- */
+// Recorta (si viene de cámara guiada), redimensiona a <=1200 px y comprime a JPEG 0.6 antes de previsualizar o subir.
+// DECISIÓN: Liberamos las referencias nativas en finally (release()) para prevenir fugas de memoria al procesar varias fotos.
 export async function optimizeReceiptImage(asset) {
   if (!asset?.uri) {
     throw new Error('No se recibió una imagen válida para optimizar.');
@@ -177,13 +180,12 @@ export async function optimizeReceiptImage(asset) {
 
   try {
     if (hasValidCrop) {
-      // Si viene de la cámara guiada, recorta primero lo que quedó dentro del recuadro
       context.crop(cropRect);
     }
 
     const effectiveWidth = hasValidCrop ? cropRect.width : originalWidth;
     if (effectiveWidth > MAX_RECEIPT_WIDTH) {
-      // Solo achica si supera los 1200 px; nunca agranda fotos más chicas
+      // Nunca agranda imágenes menores a 1200 px para no degradar nitidez ni aumentar peso.
       context.resize({ width: MAX_RECEIPT_WIDTH });
     }
 

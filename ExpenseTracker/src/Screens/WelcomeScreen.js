@@ -1,15 +1,20 @@
-// Pantalla de bienvenida: resume total y cantidad de movimientos antes de ir al listado.
+/*
+ * Archivo: src/Screens/WelcomeScreen.js
+ * Responsabilidad: pantalla inicial de bienvenida; muestra el resumen acumulado de gastos y el botón para ingresar al listado.
+ * Se conecta con: ExpensesContext.js, SettingsContext.js y App.js.
+ */
 import React from 'react';
 import { StyleSheet, Text, View, Pressable } from 'react-native';
 import { useExpenses } from '../context/ExpensesContext';
 import { useSettings } from '../context/SettingsContext';
 
+// Recibe los callbacks de navegación desde App.js (onVerGastos queda como respaldo legacy de versiones previas).
 export default function WelcomeScreen({ onNavigateToExpenses, onVerGastos }) {
-  // Lee gastos y tema desde Context para calcular resumen total y cantidad de movimientos
   const handlePress = onNavigateToExpenses || onVerGastos;
   const { expenses } = useExpenses();
   const { theme } = useSettings();
 
+  // DECISIÓN: Calculamos total y cantidad al vuelo desde expenses en lugar de duplicar un estado totalizador que podría desfasarse.
   const totalAmount = expenses.reduce((total, expense) => total + (Number(expense.amount) || 0), 0);
   const totalMovements = expenses.length;
 

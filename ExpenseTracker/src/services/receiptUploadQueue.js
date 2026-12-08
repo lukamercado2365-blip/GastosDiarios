@@ -1,12 +1,18 @@
-// Cola persistente en disco + AsyncStorage para subir comprobantes capturados sin conexión.
+/*
+ * Archivo: src/services/receiptUploadQueue.js
+ * Responsabilidad: administra la cola persistente offline de comprobantes (copia en disco + metadatos en AsyncStorage) y su sincronización secuencial.
+ * Se conecta con: storageKeys.js, ExpensesContext.js, cloudinary.js y expo-file-system.
+ */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Directory, File as ExpoFile, Paths } from 'expo-file-system';
 import { Platform } from 'react-native';
 import { STORAGE_KEYS } from '../constants/storageKeys';
 
+// Lock en memoria para impedir que dos eventos de red disparen subidas duplicadas al mismo tiempo.
 let activeFlushPromise = null;
 
-// Copia el archivo fuera del caché temporal hacia Paths.document para que sobreviva cierres de app.
+// Copia la foto desde el caché temporal hacia Paths.document/pending-receipts/ para que el SO no la borre antes de reconectar.
+// DECISIÓN: Guardar en Paths.document evita perder la foto si Android/iOS limpia la carpeta temporal entre sesiones.
 export async function persistReceiptFileLocally(uri) {
   if (!uri || Platform.OS === 'web') {
     return uri;
@@ -29,7 +35,7 @@ export async function persistReceiptFileLocally(uri) {
   }
 }
 
-// Elimina del disco la copia local una vez que la foto ya subió a Cloudinary o se borró el gasto
+// Elimina del almacenamiento permanente la copia local del comprobante cuando ya subió o se canceló.
 export async function deleteLocalReceiptFile(localUri) {
   if (!localUri || Platform.OS === 'web' || !String(localUri).includes('pending-receipts')) {
     return;
@@ -45,7 +51,7 @@ export async function deleteLocalReceiptFile(localUri) {
   }
 }
 
-// Lee y guarda en AsyncStorage la lista de comprobantes pendientes de subir
+// Lee desde AsyncStorage ('@expensetracker/pending_receipt_uploads') el arreglo de comprobantes pendientes.
 export async function loadPendingReceiptQueue(storage = AsyncStorage) {
   try {
     const raw = await storage.getItem(STORAGE_KEYS.PENDING_RECEIPT_UPLOADS);
@@ -60,13 +66,14 @@ export async function loadPendingReceiptQueue(storage = AsyncStorage) {
   }
 }
 
+// Persiste el arreglo completo de pendientes en AsyncStorage bajo STORAGE_KEYS.PENDING_RECEIPT_UPLOADS.
 export async function savePendingReceiptQueue(items, storage = AsyncStorage) {
   const safeItems = Array.isArray(items) ? items : [];
   await storage.setItem(STORAGE_KEYS.PENDING_RECEIPT_UPLOADS, JSON.stringify(safeItems));
   return safeItems;
 }
 
-// Guarda la imagen en almacenamiento permanente y agrega el gasto a la cola offline
+// Copia la foto a disco permanente y registra o reemplaza la entrada del expenseId en la cola offline.
 export async function enqueuePendingReceiptUpload(
   { expenseId, userId = null, uri, name = 'receipt.jpg', type = 'image/jpeg' },
   storage = AsyncStorage,
@@ -104,7 +111,7 @@ export async function enqueuePendingReceiptUpload(
   return nextQueue;
 }
 
-// Quita un gasto de la cola pendiente y borra su copia local del teléfono
+// Quita un gasto de la cola en AsyncStorage y borra su copia local en disco.
 export async function removePendingReceiptUpload(
   expenseId,
   storage = AsyncStorage,
@@ -122,7 +129,8 @@ export async function removePendingReceiptUpload(
   return nextQueue;
 }
 
-// Sube de a uno los comprobantes pendientes y evita ejecuciones paralelas con activeFlushPromise.
+// Recorre la cola secuencialmente, sube cada foto con uploadFn, actualiza Firestore con updateReceiptFn y limpia los completados.
+// DECISIÓN: activeFlushPromise evita carreras si NetInfo dispara dos reconexiones seguidas mientras ya se está subiendo la cola.
 export async function processPendingReceiptQueue({
   uploadFn,
   updateReceiptFn,
@@ -143,7 +151,7 @@ export async function processPendingReceiptQueue({
     let failed = 0;
 
     for (const item of initialQueue) {
-      // Verificamos si el ítem no fue cancelado o reemplazado mientras se procesaban los anteriores.
+      // Relee la cola antes de subir por si el usuario eliminó el gasto o cambió la foto mientras esperaba.
       const currentQueue = await loadPendingReceiptQueue(storage);
       const liveItem = currentQueue.find((q) => String(q.expenseId) === String(item.expenseId));
       if (!liveItem || liveItem.queuedAt !== item.queuedAt) {
