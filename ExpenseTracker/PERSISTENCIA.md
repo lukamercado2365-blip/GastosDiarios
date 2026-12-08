@@ -71,12 +71,10 @@ Aunque las dos apps usan la misma librería (`firebase/firestore`), cambia **dó
 2. **Cartel `"Sin conexión"`:**
    - Móvil (`App.js`): usa `NetInfo` (`@react-native-community/netinfo`).
    - PWA (`MainLayout.jsx`): usa `navigator.onLine` + eventos `online`/`offline` del navegador.
-3. **Inicio de sesión anónimo (`signInAnonymously`) y reglas:**
-   - Al abrir la app, Firebase crea un `uid` automático (en móvil se guarda en `AsyncStorage` con `getReactNativePersistence` para mantenerlo al cerrar).
-   - Los gastos se guardan en **`users/{uid}/expenses`** y `firestore.rules` solo deja leer/escribir al dueño (`request.auth.uid == userId`).
-4. **¿Por qué con usuarios anónimos el celu y la PWA dejan de ver los mismos gastos?**
-   - Porque cada dispositivo recibe un `uid` anónimo distinto (`users/uid_celu/expenses` vs `users/uid_web/expenses`).
-   - **Cómo se resolvería para compartir entre dispositivos:** agregando login real (Google o Email/Contraseña) vinculando la cuenta con `linkWithCredential` (así ambos comparten el mismo `uid`), o usando un documento grupal compartido (`workspaces/{id}/expenses` con una lista `memberUids`).
+3. **Sincronización compartida entre celular y PWA (`expenses`):**
+   - Anteriormente probamos **Auth anónima** (`signInAnonymously` + `users/{uid}/expenses` con `request.auth.uid == userId`), pero como cada dispositivo recibe un `uid` distinto, el celular y la PWA dejaban de ver los mismos gastos.
+   - Para que todo lo que se carga en React Native aparezca en vivo en la PWA sin pedir login, actualmente ambas apps apuntan a la colección compartida **`expenses`** (`allow read, write: if true;` en `firestore.rules`).
+   - *(En producción con múltiples usuarios reales se resolvería con login de Email/Google o `linkWithCredential` para que ambos dispositivos compartan el mismo `uid`, o grupos con `memberUids`).*
 
 ---
 

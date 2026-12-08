@@ -1,11 +1,9 @@
 /*
  * Archivo: src/services/firebase.js
- * Responsabilidad: inicializa Firebase App, Auth anónima persistente y Cloud Firestore.
- * Se conecta con: ExpensesContext.js (consume auth, db e isFirebaseConfigured).
+ * Responsabilidad: inicializa Firebase App y Cloud Firestore para sincronizar la colección compartida de gastos.
+ * Se conecta con: ExpensesContext.js (consume db e isFirebaseConfigured).
  */
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getApps, initializeApp } from 'firebase/app';
-import { getAuth, getReactNativePersistence, initializeAuth } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
 
 // Variables de entorno públicas de Expo (.env) para conectar con el proyecto Firebase compartido.
@@ -28,23 +26,6 @@ const app = isFirebaseConfigured
   ? (getApps().length ? getApps()[0] : initializeApp(firebaseConfig))
   : null;
 
-// Crea o recupera Firebase Auth guardando la sesión anónima en AsyncStorage para conservar el UID al cerrar la app.
-// DECISIÓN: En React Native sin getReactNativePersistence(AsyncStorage), Firebase generaría un UID nuevo en cada reinicio y el usuario perdería sus gastos.
-function createAuthInstance(firebaseApp) {
-  if (!firebaseApp) {
-    return null;
-  }
-
-  try {
-    return initializeAuth(firebaseApp, {
-      persistence: getReactNativePersistence(AsyncStorage),
-    });
-  } catch {
-    // Si Auth ya fue inicializado previamente (Fast Refresh), getAuth() devuelve la instancia activa.
-    return getAuth(firebaseApp);
-  }
-}
-
-// Instancias compartidas consumidas por ExpensesContext.
-export const auth = createAuthInstance(app);
+// Instancia compartida consumida por ExpensesContext (sin Auth para compartir la colección expenses con la PWA).
+export const auth = null;
 export const db = app ? getFirestore(app) : null;

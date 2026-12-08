@@ -1,6 +1,5 @@
-// Contexto de gastos de la PWA: sincroniza con Firestore (IndexedDB offline + hasPendingWrites) o usa localStorage si falta configuración.
+// Contexto de gastos de la PWA: sincroniza con la colección compartida de Firestore (IndexedDB offline + hasPendingWrites) o usa localStorage si falta configuración.
 import { createContext, useContext, useEffect, useState } from 'react';
-import { onAuthStateChanged, signInAnonymously } from 'firebase/auth';
 import {
   addDoc,
   collection,
@@ -13,7 +12,7 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import { STORAGE_KEYS } from '../constants/storageKeys';
-import { auth, db, isFirebaseConfigured } from '../services/firebase';
+import { db, isFirebaseConfigured } from '../services/firebase';
 
 const ExpensesContext = createContext(null);
 
@@ -48,13 +47,13 @@ const INITIAL_EXPENSES_DATA = [
   },
 ];
 
-// Helpers para apuntar a la subcolección privada del usuario y normalizar datos antes de guardar
-function getExpensesCollection(uid) {
-  return uid ? collection(db, 'users', uid, 'expenses') : collection(db, 'expenses');
+// Helpers para apuntar a la colección compartida `expenses` y normalizar datos antes de guardar
+function getExpensesCollection() {
+  return collection(db, 'expenses');
 }
 
-function getExpenseDoc(uid, id) {
-  return uid ? doc(db, 'users', uid, 'expenses', id) : doc(db, 'expenses', id);
+function getExpenseDoc(id) {
+  return doc(db, 'expenses', id);
 }
 
 function normalizeExpensePayload(data) {
@@ -104,35 +103,14 @@ function readExpenses(storage) {
 export function ExpensesProvider({ children }) {
   const [expenses, setExpenses] = useState(() => (isFirebaseConfigured ? [] : readExpenses()));
   const [isLoaded, setIsLoaded] = useState(() => !isFirebaseConfigured);
-  const [userId, setUserId] = useState(null);
-  const [authReady, setAuthReady] = useState(() => !isFirebaseConfigured);
 
-  // 1. Inicia sesión anónima en Firebase Auth para tener un uid propio
+  // 1. Escucha gastos en tiempo real en la colección compartida `expenses`; includeMetadataChanges marca ítems offline (hasPendingWrites)
   useEffect(() => {
-    if (!isFirebaseConfigured || !auth) {
+    if (!isFirebaseConfigured || !db) {
       return undefined;
     }
 
-    return onAuthStateChanged(auth, (user) => {
-      if (user) {
-        setUserId(user.uid);
-        setAuthReady(true);
-      } else {
-        signInAnonymously(auth).catch((error) => {
-          console.error('Error al iniciar sesión anónima en Firebase Auth:', error);
-          setAuthReady(true);
-        });
-      }
-    });
-  }, []);
-
-  // 2. Escucha gastos en tiempo real; includeMetadataChanges marca ítems offline (hasPendingWrites)
-  useEffect(() => {
-    if (!authReady || !isFirebaseConfigured || !db) {
-      return undefined;
-    }
-
-    const expensesQuery = query(getExpensesCollection(userId), orderBy('createdAt', 'desc'));
+    const expensesQuery = query(getExpensesCollection(), orderBy('createdAt', 'desc'));
     return onSnapshot(
       expensesQuery,
       { includeMetadataChanges: true },
@@ -153,9 +131,9 @@ export function ExpensesProvider({ children }) {
         setIsLoaded(true);
       }
     );
-  }, [authReady, userId]);
+  }, []);
 
-  // 3. Si Firebase no está configurado, respalda los gastos en localStorage
+  // 2. Si Firebase no está configurado, respalda los gastos en localStorage
   useEffect(() => {
     if (isFirebaseConfigured) {
       return;
@@ -173,7 +151,7 @@ export function ExpensesProvider({ children }) {
     const payload = normalizeExpensePayload(data);
 
     if (isFirebaseConfigured && db) {
-      return addDoc(getExpensesCollection(userId), {
+      return addDoc(getExpensesCollection(), {
         ...payload,
         createdAt: serverTimestamp(),
       });
@@ -194,7 +172,7 @@ export function ExpensesProvider({ children }) {
     const payload = normalizeExpensePayload(data);
 
     if (isFirebaseConfigured && db) {
-      return updateDoc(getExpenseDoc(userId, id), payload);
+      return updateDoc(getExpenseDoc(id), payload);
     }
 
     setExpenses((prev) =>
@@ -205,7 +183,7 @@ export function ExpensesProvider({ children }) {
 
   const removeExpense = (id) => {
     if (isFirebaseConfigured && db) {
-      return deleteDoc(getExpenseDoc(userId, id));
+      return deleteDoc(getExpenseDoc(id));
     }
 
     setExpenses((prev) => prev.filter((item) => item.id !== id));
@@ -217,7 +195,7 @@ export function ExpensesProvider({ children }) {
       value={{
         expenses,
         isLoaded,
-        userId,
+        userId: null,
         addExpense,
         updateExpense,
         removeExpense,

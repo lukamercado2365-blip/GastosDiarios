@@ -46,8 +46,7 @@ Explicación simple de **cómo guarda datos la versión web (PWA)**, **cómo fun
 
 - **Edición en tiempo real (`updateDoc`):** [`NewExpenseModal.jsx`](src/components/NewExpenseModal.jsx) se reutiliza con `initialExpense` desde el listado o el detalle y actualiza Firestore al instante.
 - **Aviso `"⚠️ Sin conexión"`:** [`MainLayout.jsx`](src/layouts/MainLayout.jsx) escucha `navigator.onLine` y los eventos `online` / `offline` de `window`.
-- **Auth anónima (`signInAnonymously`):** cada navegador genera su propio `uid` (persistido en `IndexedDB`) y guarda en **`users/{uid}/expenses`**, protegido por `firestore.rules` (`request.auth.uid == userId`).
-- **Por qué no comparte gastos con el celular por defecto:** al ser cuentas anónimas distintas, el teléfono tiene un `uid_A` y la web otro `uid_B` (miran carpetas distintas en Firestore). Se unifica permitiendo login real (Google/Email con `linkWithCredential`) o armando grupos compartidos con `memberUids`.
+- **Colección compartida entre móvil y PWA (`expenses`):** anteriormente probamos `signInAnonymously` con subcolecciones privadas `users/{uid}/expenses`, pero al generar un `uid` distinto por dispositivo cada app veía sus propios gastos por separado. Actualmente ambas apps comparten la colección raíz **`expenses`** (`allow read, write: if true;` en `firestore.rules`) para sincronizar en tiempo real entre React Native y la PWA sin login. *(En producción se unificaría con login real Google/Email o grupos `memberUids`).*
 
 ---
 
