@@ -12,7 +12,7 @@ const SettingsContext = createContext(null);
 
 // Valores iniciales por defecto cuando es el primer inicio y todavía no hay datos guardados.
 const DEFAULT_SETTINGS = {
-  notifications: true,
+  notifications: false,
   darkMode: false,
 };
 
