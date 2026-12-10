@@ -19,6 +19,7 @@ export async function persistReceiptFileLocally(uri) {
   }
 
   try {
+    // Crea la carpeta permanente "pending-receipts" y copia la foto ahí (fuera del caché temporal).
     const dir = new Directory(Paths.document, 'pending-receipts');
     if (!dir.exists) {
       dir.create({ intermediates: true, idempotent: true });
@@ -42,6 +43,7 @@ export async function deleteLocalReceiptFile(localUri) {
   }
 
   try {
+    // Una vez subida o cancelada, borra la foto local para no llenar la memoria del teléfono.
     const targetFile = new ExpoFile(localUri);
     if (targetFile.exists) {
       targetFile.delete();
@@ -159,12 +161,14 @@ export async function processPendingReceiptQueue({
       }
 
       try {
+        // 1) Sube la foto a Cloudinary desde el archivo guardado en disco.
         const secureUrl = await uploadFn({
           uri: liveItem.localUri,
           name: liveItem.name || 'receipt.jpg',
           type: liveItem.type || 'image/jpeg',
         });
 
+        // 2) Pega el link (receiptUrl) al gasto en Firestore y borra la foto local del disco.
         await updateReceiptFn(liveItem.expenseId, secureUrl, liveItem.userId);
         await removePendingReceiptUpload(liveItem.expenseId, storage, deleteFileFn);
         processed += 1;

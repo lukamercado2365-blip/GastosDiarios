@@ -170,6 +170,7 @@ export function ExpensesProvider({ children }) {
       previousOnline = isOnline;
 
       if (shouldFlush && pendingReceiptsRef.current.length > 0) {
+        // Si volvió internet y quedaron fotos en cola, las sube automáticamente a Cloudinary.
         flushPendingReceipts().catch((error) => {
           console.warn('Error al vaciar cola de comprobantes offline:', error);
         });
@@ -214,6 +215,7 @@ export function ExpensesProvider({ children }) {
       return { id: null, promise: Promise.resolve(null) };
     }
 
+    // doc() crea el ID al instante sin esperar red; setDoc() guarda los datos del gasto ahí adentro.
     const newDocRef = doc(getExpensesCollection());
     const writePromise = setDoc(newDocRef, {
       ...normalizeExpensePayload(data),

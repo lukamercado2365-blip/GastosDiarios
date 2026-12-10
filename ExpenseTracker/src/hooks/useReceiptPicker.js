@@ -3,8 +3,8 @@
  * Responsabilidad: hook que centraliza permisos de cámara just-in-time, diálogo previo, galería, cámara guiada y optimización de comprobantes.
  * Se conecta con: receiptImage.js, ExpenseFormScreen.js y ExpenseDetailScreen.js.
  */
-import { useCallback, useRef, useState } from 'react';
-import { Alert } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, Platform } from 'react-native';
 import {
   getCameraPermission,
   openCameraCapture,
@@ -13,6 +13,9 @@ import {
   optimizeReceiptImage,
   requestCameraPermission,
 } from '../services/receiptImage';
+
+// En iOS UIKit necesita terminar la animación de cierre del Modal (~350ms) antes de abrir ImagePicker u otro Modal.
+const MODAL_DISMISS_DELAY_MS = Platform.OS === 'ios' ? 350 : 150;
 
 // DECISIÓN: Reutilizamos este hook tanto en alta (ExpenseFormScreen) como en detalle (ExpenseDetailScreen) pasando el callback opcional onReceiptSelected.
 export function useReceiptPicker({ onReceiptSelected } = {}) {
@@ -26,6 +29,24 @@ export function useReceiptPicker({ onReceiptSelected } = {}) {
   const [customCameraVisible, setCustomCameraVisible] = useState(false);
   // Recuerda si el usuario eligió cámara 'system' o 'custom' antes de pasar por el modal de pre-permiso.
   const pendingCameraModeRef = useRef('system');
+  const modalTransitionTimerRef = useRef(null);
+
+  useEffect(() => () => {
+    if (modalTransitionTimerRef.current) {
+      clearTimeout(modalTransitionTimerRef.current);
+      modalTransitionTimerRef.current = null;
+    }
+  }, []);
+
+  const scheduleAfterModalClose = useCallback((action) => {
+    if (modalTransitionTimerRef.current) {
+      clearTimeout(modalTransitionTimerRef.current);
+    }
+    modalTransitionTimerRef.current = setTimeout(() => {
+      modalTransitionTimerRef.current = null;
+      action();
+    }, MODAL_DISMISS_DELAY_MS);
+  }, []);
 
   // Optimiza la imagen capturada o elegida (máx. 1200 px, JPEG 0.6) y notifica a la pantalla consumidora.
   const optimizeAndSelectAsset = useCallback(async (asset) => {
@@ -156,32 +177,39 @@ export function useReceiptPicker({ onReceiptSelected } = {}) {
     setPrePermissionVisible(false);
     try {
       const permission = await requestCameraPermission();
-      if (permission.granted) {
-        if (pendingCameraModeRef.current === 'custom') {
-          setCustomCameraVisible(true);
-        } else {
-          await launchCameraAndOptimize();
-        }
+      const nextStep = permission.granted
+        ? () => {
+            if (pendingCameraModeRef.current === 'custom') {
+              setCustomCameraVisible(true);
+            } else {
+              launchCameraAndOptimize();
+            }
+          }
+        : showDeniedFallbackAlert;
+
+      // En iOS esperamos a que termine el cierre del Modal pre-permiso antes de presentar cámara, visor o alerta.
+      if (Platform.OS === 'ios') {
+        scheduleAfterModalClose(nextStep);
+      } else if (permission.granted && pendingCameraModeRef.current === 'system') {
+        await launchCameraAndOptimize();
       } else {
-        showDeniedFallbackAlert();
+        nextStep();
       }
     } catch (error) {
       console.error('Error al solicitar permiso de cámara:', error);
       showDeniedFallbackAlert();
     }
-  }, [launchCameraAndOptimize, showDeniedFallbackAlert]);
+  }, [launchCameraAndOptimize, scheduleAfterModalClose, showDeniedFallbackAlert]);
 
   const dismissPrePermission = useCallback(() => {
     setPrePermissionVisible(false);
   }, []);
 
-  // Pasa del modal pre-permiso a galería con un pequeño delay para dejar cerrar el Modal en iOS/Android.
+  // Pasa del modal pre-permiso a galería esperando a que termine de cerrarse el Modal en iOS/Android.
   const switchToGalleryFromPrePermission = useCallback(() => {
     setPrePermissionVisible(false);
-    setTimeout(() => {
-      handleGalleryPress();
-    }, 150);
-  }, [handleGalleryPress]);
+    scheduleAfterModalClose(handleGalleryPress);
+  }, [handleGalleryPress, scheduleAfterModalClose]);
 
   const closeCustomCamera = useCallback(() => {
     setCustomCameraVisible(false);
@@ -192,13 +220,11 @@ export function useReceiptPicker({ onReceiptSelected } = {}) {
     await optimizeAndSelectAsset(photo);
   }, [optimizeAndSelectAsset]);
 
-  // Permite cambiar desde la cámara guiada a la cámara nativa esperando 150 ms al cierre del modal.
+  // Permite cambiar desde la cámara guiada a la cámara nativa esperando al cierre del modal.
   const switchToSystemCamera = useCallback(() => {
     setCustomCameraVisible(false);
-    setTimeout(() => {
-      launchCameraAndOptimize();
-    }, 150);
-  }, [launchCameraAndOptimize]);
+    scheduleAfterModalClose(launchCameraAndOptimize);
+  }, [launchCameraAndOptimize, scheduleAfterModalClose]);
 
   const clearReceipt = useCallback(() => {
     setReceipt(null);

@@ -3,12 +3,13 @@
  * Responsabilidad: muestra el detalle completo de un gasto, permite copiar un resumen al portapapeles y agregar/cambiar/quitar o ampliar el comprobante.
  * Se conecta con: ExpensesContext.js, SettingsContext.js, useClipboard.js, useReceiptPicker.js, cloudinary.js, TicketCameraModal.js y categories.js.
  */
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   Image,
   Modal,
+  Platform,
   Pressable,
   SafeAreaView,
   ScrollView,
@@ -144,6 +145,41 @@ export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditE
   const [isReceiptViewerVisible, setIsReceiptViewerVisible] = useState(false);
   const [receiptSourceModalVisible, setReceiptSourceModalVisible] = useState(false);
   const [isUpdatingReceipt, setIsUpdatingReceipt] = useState(false);
+  const pendingSourceActionRef = useRef(null);
+  const sourceActionTimerRef = useRef(null);
+
+  useEffect(() => () => {
+    if (sourceActionTimerRef.current) {
+      clearTimeout(sourceActionTimerRef.current);
+      sourceActionTimerRef.current = null;
+    }
+  }, []);
+
+  // Ejecuta la acción elegida (galería/cámara) recién después de cerrar el Modal para evitar bloqueos de UIKit en iOS.
+  const runPendingSourceAction = useCallback(() => {
+    if (sourceActionTimerRef.current) {
+      clearTimeout(sourceActionTimerRef.current);
+      sourceActionTimerRef.current = null;
+    }
+    const action = pendingSourceActionRef.current;
+    pendingSourceActionRef.current = null;
+    if (action) {
+      action();
+    }
+  }, []);
+
+  const selectReceiptSource = useCallback((action) => {
+    pendingSourceActionRef.current = action;
+    setReceiptSourceModalVisible(false);
+    if (sourceActionTimerRef.current) {
+      clearTimeout(sourceActionTimerRef.current);
+    }
+    // En iOS onDismiss dispara al terminar el cierre nativo; el timer actúa como respaldo en Android/Web.
+    sourceActionTimerRef.current = setTimeout(
+      runPendingSourceAction,
+      Platform.OS === 'ios' ? 450 : 120
+    );
+  }, [runPendingSourceAction]);
 
   // Callback memorizado que recibe la imagen ya optimizada desde useReceiptPicker y la sube o encola.
   const uploadAndAttachReceipt = useCallback(
@@ -535,6 +571,7 @@ export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditE
         visible={receiptSourceModalVisible}
         transparent
         animationType="fade"
+        onDismiss={runPendingSourceAction}
         onRequestClose={() => setReceiptSourceModalVisible(false)}
       >
         <Pressable style={styles.modalBackdrop} onPress={() => setReceiptSourceModalVisible(false)}>
@@ -550,10 +587,7 @@ export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditE
             </Text>
             <TouchableOpacity
               style={styles.permissionPrimaryButton}
-              onPress={() => {
-                setReceiptSourceModalVisible(false);
-                handleCustomCameraPress();
-              }}
+              onPress={() => selectReceiptSource(handleCustomCameraPress)}
               accessibilityRole="button"
               accessibilityLabel="Encuadrar ticket con cámara guiada"
             >
@@ -563,10 +597,7 @@ export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditE
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.permissionSecondaryButton, { backgroundColor: theme.surfaceSecondary }]}
-              onPress={() => {
-                setReceiptSourceModalVisible(false);
-                handleCameraPress();
-              }}
+              onPress={() => selectReceiptSource(handleCameraPress)}
               accessibilityRole="button"
               accessibilityLabel="Usar cámara del sistema"
             >
@@ -576,10 +607,7 @@ export default function ExpenseDetailScreen({ expenseId, onNavigateBack, onEditE
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.permissionSecondaryButton, { backgroundColor: theme.surfaceSecondary }]}
-              onPress={() => {
-                setReceiptSourceModalVisible(false);
-                handleGalleryPress();
-              }}
+              onPress={() => selectReceiptSource(handleGalleryPress)}
               accessibilityRole="button"
               accessibilityLabel="Elegir de la galería"
             >

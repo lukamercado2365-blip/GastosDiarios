@@ -117,6 +117,7 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
           queuedOffline = true;
           receiptUrl = isEditing ? (initialExpense.receiptUrl ?? null) : null;
         } else {
+          // 1. Chequea si el teléfono está sin internet antes de intentar subir a Cloudinary.
           const netState = await NetInfo.fetch().catch(() => null);
           const isCurrentlyOffline =
             netState && (netState.isConnected === false || netState.isInternetReachable === false);
@@ -153,6 +154,7 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
       let targetExpenseId = initialExpense?.id ?? null;
       let pendingWrite = null;
 
+      // 2. Primero guarda el gasto en Firestore (obteniendo el ID al toque) y luego anota la foto en cola si quedó offline.
       if (isEditing) {
         pendingWrite = updateExpense(initialExpense.id, payload);
       } else {
@@ -167,6 +169,7 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
       });
 
       if (queuedOffline && receipt && targetExpenseId) {
+        // Copia la foto al disco del teléfono vinculada a este targetExpenseId para subirla al reconectar.
         await queueReceiptUpload(targetExpenseId, receipt);
       } else if (receiptUrl && targetExpenseId && !saveWithoutReceipt) {
         await cancelPendingReceiptUpload(targetExpenseId);
@@ -194,7 +197,7 @@ export default function ExpenseFormScreen({ onNavigateToExpenses, initialExpense
       );
     } catch (error) {
       if (uploadFailed) {
-        // Si falló Cloudinary, ofrecemos cancelar, reintentar o mandar la foto a la cola offline sin perder el formulario.
+        // 3. Si falló Cloudinary, ofrece cancelar, reintentar o mandar la foto a la cola offline sin perder el formulario.
         Alert.alert(
           'No se pudo subir el comprobante',
           `${error.message || 'Revisá tu conexión e intentá nuevamente.'}\n\nPodés guardar el comprobante en la cola offline para subirlo automáticamente al reconectar, o reintentar ahora.`,
